@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.174';
+const APP_VERSION = '2026.175';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -2037,6 +2037,8 @@ function renderDash() {
   if (dashTab === 'quarter' || dashTab === 'year') { pvRender('dash'); return; }
   pvLeave('dash');
   if (typeof otAlertScan === 'function') setTimeout(() => otAlertScan(activeMK), 600);
+  if (typeof annCheck === 'function') setTimeout(annCheck, 900);        // thông báo cập nhật OT (1 lần/người/lần cập nhật)
+  if (typeof festFxAuto === 'function') festFxAuto();                    // hiệu ứng Noel / Năm mới / Tết đúng ngày
   renderMonthChips();
   // Show/hide period chips based on tab
   document.getElementById('dashWeekBar').style.display = dashTab==='week' ? 'flex' : 'none';
