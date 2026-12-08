@@ -343,13 +343,13 @@
   <div class="dash-controls">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <span style="font-size:12px;color:var(--text2)">Tháng:</span>
-      <select id="monthDashSel" onchange="setActiveMK(this.value)" style="min-width:140px"></select>
+      <select id="monthDashSel" onchange="setActiveMK(this.value)" style="min-width:140px" aria-label="Chọn tháng"></select>
       <button class="btn btn-danger" onclick="deleteMonth(document.getElementById('monthDashSel').value)" title="Xóa tháng" style="padding:5px 8px">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
       </button>
     </div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <select id="deptFilterDash" onchange="renderDash()">
+      <select id="deptFilterDash" onchange="renderDash()" aria-label="Lọc theo phòng ban">
         <option value="__all__">Tất cả phòng ban</option>
       </select>
       <div class="tab-pill">
@@ -468,9 +468,9 @@
 
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap">
     <span style="font-size:12px;color:var(--text2)">Tháng:</span>
-    <select id="empMonthSel" onchange="setEmpMK(this.value)" style="min-width:150px"></select>
+    <select id="empMonthSel" onchange="setEmpMK(this.value)" style="min-width:150px" aria-label="Chọn tháng"></select>
     <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
-      <select id="empDeptFilter" onchange="renderEmployeeList()">
+      <select id="empDeptFilter" onchange="renderEmployeeList()" aria-label="Lọc theo phòng ban">
         <option value="__all__">Tất cả phòng ban</option>
       </select>
       <div style="display:flex;gap:3px;background:var(--bg2);padding:3px;border-radius:8px;border:1px solid var(--border)">
@@ -492,13 +492,13 @@
   <div class="card">
     <div class="card-title" style="margin-bottom:8px">Chi tiết nhân viên —<i style="font-weight:400;font-size:11px;color:var(--text3)"> / Employee Details</i> <span id="empTableTitle" style="color:var(--text2);font-weight:400"></span></div>
     <div class="action-row">
-      <select id="stFilter" onchange="renderEmployeeList()">
+      <select id="stFilter" onchange="renderEmployeeList()" aria-label="Lọc theo trạng thái OT">
         <option value="all">Tất cả trạng thái</option>
         <option value="d">Vượt mức &gt;70h</option>
         <option value="w45">Vượt mức 45 (45-70h)</option>
         <option value="o">Bình thường</option>
       </select>
-      <input type="text" id="nvSearch" placeholder="Tìm tên hoặc staff code..." oninput="renderEmployeeList()" style="width:210px">
+      <input type="text" id="nvSearch" placeholder="Tìm tên hoặc staff code..." oninput="renderEmployeeList()" style="width:210px" aria-label="Tìm nhân viên">
     </div>
     <div style="font-size:11px;color:var(--text2);margin-bottom:6px">💡 Bấm vào tên nhân viên để xem chi tiết OT theo từng ngày trong tháng. <i style="opacity:.75">/ Click an employee's name to see their daily OT breakdown for the month.</i></div>
     <div class="tbl-wrap">
@@ -569,7 +569,7 @@
   <!-- Month selector dùng chung cho tab Tuần + Tháng (không áp dụng Quý) -->
   <div id="cmpMonthSelRow" style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap">
     <span style="font-size:12px;color:var(--text2)">Tháng:</span>
-    <select id="cmpMonthSel" onchange="onCmpMonthChange()"></select>
+    <select id="cmpMonthSel" onchange="onCmpMonthChange()" aria-label="Chọn tháng"></select>
   </div>
 
   <!-- SUB-TAB: WEEKLY -->
@@ -722,12 +722,12 @@
   <div id="late-month">
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">
     <span style="font-size:12px;color:var(--text2)">Tháng:</span>
-    <select id="lateMonthSel" onchange="setActiveLateMK(this.value)" style="min-width:150px"></select>
+    <select id="lateMonthSel" onchange="setActiveLateMK(this.value)" style="min-width:150px" aria-label="Chọn tháng"></select>
     <button class="btn btn-danger" onclick="deleteLateMonth(document.getElementById('lateMonthSel').value)" title="Xóa tháng đang chọn" style="padding:6px 8px">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
     </button>
     <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
-      <select id="lateDeptFilter" onchange="renderLate()">
+      <select id="lateDeptFilter" onchange="renderLate()" aria-label="Lọc theo phòng ban">
         <option value="__all__">Tất cả phòng ban</option>
       </select>
     </div>

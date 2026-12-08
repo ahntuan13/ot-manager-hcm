@@ -60,7 +60,7 @@ function odSetMode(m) { OD_MODE = m; renderOffDay(); }
 function odSetMK(v) { OD_MK = v; renderOffDay(); }
 function odSetQ(v) { OD_Q = v; renderOffDay(); }
 
-function odLevel(n) { return n >= OD_HIGH ? 'high' : 'warn'; }
+
 function odRow(r, chips, count, hours, high, note, mk) {
   const rid = 'odd_' + (r.code || r.name).replace(/[^a-zA-Z0-9]/g, '_') + '_' + (mk || '').replace('-', '');
   return `<tr style="cursor:pointer" title="Bấm để xem giờ vào/ra từng ngày" onclick="odToggle('${rid}','${mk || ''}','${OD_ES(r.name).replace(/'/g, "\\'")}')"><td><span class="od-dot"></span><strong>${OD_ES(r.code)}</strong> · ${OD_ES(r.name)}</td>

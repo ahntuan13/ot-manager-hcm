@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.175';
+const APP_VERSION = '2026.176';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -28,18 +28,7 @@ function checkSubAdminLogin(username, password) {
   if (ex && USERS_DB[ex].role === 'sub' && USERS_DB[ex].password === password) return ex;
   return null;
 }
-function showSubLoginForm() {
-  document.getElementById('roleGateMain').style.display = 'none';
-  document.getElementById('roleGateSubPw').style.display = 'block';
-  document.getElementById('subUserInput').value = ''; document.getElementById('subPwInput').value = '';
-  document.getElementById('subPwError').style.display = 'none';
-  setTimeout(() => document.getElementById('subUserInput').focus(), 50);
-}
-function attemptSubLogin() {
-  const u = checkSubAdminLogin(document.getElementById('subUserInput').value, document.getElementById('subPwInput').value);
-  if (u) enterAsRole('sub', u);
-  else document.getElementById('subPwError').style.display = 'block';
-}
+
 function requireManager(actionLabel) {
   if (isManager()) return true;
   toast(`⚠️ Chỉ Quản lý (Sub-admin) hoặc Admin mới được ${actionLabel || 'thực hiện thao tác này'}.`);
@@ -89,16 +78,7 @@ function deleteUser(username) {
   renderUsersManage();
   toast('Đã xoá tài khoản');
 }
-function promptAddUser() {
-  if (!requireAdmin('tạo tài khoản User')) return;
-  const username = prompt('Tên đăng nhập (VD: pm_reddragon):');
-  if (!username) return;
-  const password = prompt(`Mật khẩu cho "${username}":`);
-  if (!password) return;
-  const note = prompt('Ghi chú (VD: PM dự án Red Dragon) — có thể để trống:') || '';
-  if (addUser(username, password, note)) { toast(`Đã tạo tài khoản "${username}"`); renderUsersManage(); }
-  else toast('Tên đăng nhập đã tồn tại hoặc không hợp lệ');
-}
+
 function renderUsersManage() {
   const box = document.getElementById('usersManageBox');
   if (!box) return;
@@ -115,27 +95,11 @@ function renderUsersManage() {
   }).join('') : '<div style="font-size:12px;color:var(--text2);padding:8px">Chưa có tài khoản User nào. Bấm "+ Tạo tài khoản" để thêm.</div>';
 }
 
-// ── Màn hình đăng nhập (vai trò User) — nhập đúng username/password do Admin tạo mới vào được.
-function showAdminPwForm() {
-  document.getElementById('roleGateMain').style.display = 'none';
-  document.getElementById('roleGateAdminPw').style.display = 'block';
-  document.getElementById('adminPwInput').value = '';
-  document.getElementById('adminPwError').style.display = 'none';
-  setTimeout(() => document.getElementById('adminPwInput').focus(), 50);
-}
+
 function backToRoleMain() {
   document.getElementById('roleGateAdminPw').style.display = 'none';
   const sp = document.getElementById('roleGateSubPw'); if (sp) sp.style.display = 'none';
   document.getElementById('roleGateMain').style.display = 'block';
-}
-function attemptAdminLogin() {
-  const p = document.getElementById('adminPwInput').value;
-  const errEl = document.getElementById('adminPwError');
-  if (p && getAdminPassword() && p === getAdminPassword()) {
-    enterAsRole('admin');
-  } else {
-    if (errEl) { errEl.style.display = 'block'; }
-  }
 }
 
 function enterAsRole(role, username) {
@@ -862,15 +826,6 @@ function mkDate(raw) {
   }
   return isNaN(d) ? null : d;
 }
-function weekOf(raw) {
-  const d = mkDate(raw); if (!d) return -1;
-  const day = d.getDate();
-  return day <= 7 ? 0 : day <= 14 ? 1 : day <= 21 ? 2 : 3;
-}
-function monthKeyOf(raw) {
-  const d = mkDate(raw); if (!d) return null;
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
-}
 
 // ---- Company month cycle: runs from the 16th to the 15th of next month ----
 // "Company month key" is labeled by the month/year of its END date (the 15th).
@@ -909,11 +864,7 @@ function isoDateOf(raw) {
   const d = mkDate(raw); if (!d) return null;
   return isoDate(d);
 }
-// Day-of-cycle index (0-based) within the 16th-15th company month, 0..29/30
-function dayOfCycleIdx(d) {
-  const day = d.getDate();
-  return day >= 16 ? (day - 16) : (day + (daysInMonth(prevMonth(d)) - 16));
-}
+
 function daysInMonth(d) { return new Date(d.getFullYear(), d.getMonth()+1, 0).getDate(); }
 function prevMonth(d) { return new Date(d.getFullYear(), d.getMonth()-1, 1); }
 
@@ -1044,20 +995,7 @@ function getWeekOnlyRange(periods, idx) {
   return { start, end: period.end };
 }
 
-// Sum OT hours for an employee within a date range [start,end] inclusive.
-// Tối ưu hiệu năng: so sánh CHUỖI ISO (YYYY-MM-DD) thay vì tạo `new Date()` cho từng entry —
-// vì key ngày đã ở dạng ISO nên so sánh chuỗi cho kết quả CHÍNH XÁC như so sánh Date, nhưng nhanh
-// hơn nhiều lần (không tốn chi phí tạo object Date) — quan trọng khi có hàng trăm NV × nhiều tháng.
-function sumDaysInRange(daysObj, start, end) {
-  if (!daysObj) return 0;
-  const startIso = typeof start === 'string' ? start : isoDate(start);
-  const endIso = typeof end === 'string' ? end : isoDate(end);
-  let sum = 0;
-  for (const dt in daysObj) {
-    if (dt >= startIso && dt <= endIso) sum += daysObj[dt];
-  }
-  return sum;
-}
+
 // OT của 1 NGÀY = MAX(0, giờ làm − giờ chuẩn của ngày đó), chính xác tới phút. KHÔNG bù trừ giữa các ngày
 // (đi trễ/về sớm/nghỉ không làm giảm OT của ngày khác). Mọi tổng hợp (tuần/kỳ/biểu đồ/chi tiết NV) đều dùng hàm này.
 function dayOtH(worked, quota) { return Math.round(Math.max(0, (worked || 0) - (quota || 0)) * 60) / 60; }
@@ -1075,10 +1013,6 @@ function fmtH(x) {
 }
 // Total OT for an employee record — cộng OT từng ngày (không bù trừ giữa các ngày).
 function totalOf(e) { return otSumRange(e); }
-// Tổng phần OT phát sinh SAU 22:00 (Night OT) — chỉ để theo dõi riêng, đã nằm sẵn trong totalOf() ở trên.
-function nightTotalOf(e) {
-  return Object.values(e.nightDays || {}).reduce((a,b)=>a+b,0);
-}
 
 function fmtCompanyMK(mk) {
   const [y,m] = mk.split('-').map(Number);
@@ -1433,20 +1367,6 @@ const VN_HOLIDAYS = new Set([
 ]);
 function isVNHoliday(iso) { return !!iso && VN_HOLIDAYS.has(iso); }
 
-// ============================================================
-//  CÔNG THỨC TÍNH OT — theo đúng file Excel VBA (macro WT2 / New_Over_Hour) do công ty dùng trước đây.
-//  OT (cả kỳ) = MAX(0, Tổng giờ ĐÃ LÀM trong kỳ − Tổng giờ TIÊU CHUẨN trong kỳ)
-//  Đây là công thức TỔNG HỢP (không phải "quá X giờ mỗi ngày mới tính OT" như bản cũ) — mỗi ngày chỉ
-//  đóng góp "giờ đã làm" (đã trừ giờ nghỉ trưa 12h-13h) và "giờ tiêu chuẩn" (8h/4h/0h theo loại ngày),
-//  OT thực sự chỉ lộ ra ở phần CHÊNH LỆCH cộng dồn cả kỳ.
-// ============================================================
-
-// Làm tròn giờ (dạng phút) theo đúng cách file Excel: làm tròn LÊN 15 phút, rồi làm tròn XUỐNG 30 phút.
-// Ví dụ: 7:32 → (làm tròn lên 15p) 7:45 → (làm tròn xuống 30p) 7:30.
-function roundToHalfHourVBA(mins) {
-  const upQuarter = Math.ceil(mins / 15) * 15;
-  return Math.floor(upQuarter / 30) * 30;
-}
 
 // Tính "giờ đã làm" trong 1 ngày (đã trừ giờ nghỉ trưa 12h-13h) + phần OT sau 22h (theo dõi riêng).
 // CẬP NHẬT theo yêu cầu: KHÔNG tính giờ đến sớm trước 8:00 nữa (trước đây có tính, khớp macro VBA
@@ -2351,7 +2271,7 @@ function renderDashWarnList(totals) {
   if (!el) return;
   const isWeek = dashTab === 'week';
   const titleEl = document.getElementById('dashWarnListTitle');
-  if (titleEl) titleEl.innerHTML = isWeek ? 'Top 5 NV OT cao nhất tuần<i style="font-weight:400;font-size:10.5px;color:var(--text3)"> / Top 5 highest OT this week</i>' : 'Vượt mức (>70h)<i style="font-weight:400;font-size:10.5px;color:var(--text3)"> / Over limit (>70h)</i>';
+  if (titleEl) titleEl.innerHTML = isWeek ? 'Top 5 NV OT cao nhất tuần<i style="font-weight:400;font-size:11px;color:var(--text3)"> / Top 5 highest OT this week</i>' : 'Vượt mức (>70h)<i style="font-weight:400;font-size:11px;color:var(--text3)"> / Over limit (>70h)</i>';
   const flagged = isWeek
     ? [...totals].filter(t => t.total > 0).sort((a,b) => b.total - a.total).slice(0, 5)
     : totals.filter(t => t.total > 70).sort((a,b) => b.total - a.total);
@@ -2582,37 +2502,6 @@ const donutSliceLabelsPlugin = {
 };
 
 
-// Hiển thị Top 8 NV cao nhất CHỈ trong tuần/mốc đang được chọn (không cộng dồn cả 4 tuần).
-function renderTrendPeriodChart(deptFilter, periodIdx) {
-  killChart('cTrendPeriod');
-  if (!activeMK) return;
-  const periods = buildPeriods(activeMK);
-  if (!periods.length) return;
-  if (periodIdx === undefined || periodIdx === null || periodIdx >= periods.length) periodIdx = periods.length - 1;
-
-  const finalTotals = applyWeekDelta(getTotals(activeMK, deptFilter, periodIdx))
-    .sort((a,b)=>b.total-a.total).slice(0,8);
-  const legend = document.getElementById('trendLegend');
-  legend.innerHTML = `<span style="color:var(--text2);font-weight:500">${periods[periodIdx]?.label || ''}</span>`;
-
-  const data = finalTotals.map(t=>t.total);
-  const cols = finalTotals.map(t => t.total>70?'#C0392B':'#7A9468');
-  const maxVal = data.length ? Math.max(...data) : 80;
-  CH['cTrendPeriod'] = new Chart(document.getElementById('cTrendPeriod'), {
-    type:'bar',
-    data:{ labels: finalTotals.map(t=>nvLabel(t)),
-           datasets:[{data, backgroundColor:cols, borderWidth:0, borderRadius:4, label:'OT (h)'}]},
-    options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false,
-      layout:{ padding:{ right:44, top:10, bottom:4, left:4 } },
-      plugins:{legend:{display:false}, barValueLabels:{on:true,suffix:'h'},
-        tooltip:{callbacks:{label:c=>` ${fmtH(c.raw)}`}}},
-      scales:{
-        x:{ grid:{color:'rgba(128,128,128,0.12)'}, ticks:{font:{size:11}},
-            suggestedMax: Math.ceil(maxVal * 1.22) },
-        y:{ grid:{display:false}, ticks:{font:{size:10}, padding:6} }
-      }}
-  });
-}
 
 function renderDashTable(totals, periods) {
   const fs = document.getElementById('stFilter')?.value || 'all';
@@ -2669,9 +2558,9 @@ function renderDashTable(totals, periods) {
       <td style="color:var(--text2)">${fmtH(normal)}</td>
       <td style="${night>0?'font-weight:600;color:#6B4FA0':'color:var(--text3)'}">${night>0?fmtH(night):'—'}</td>
       <td style="${rc || 'font-weight:700'}">${fmtH(t.total)}</td>
-      <td><div style="font-size:10px;color:var(--text2)">${pctKpi}%</div>
+      <td><div style="font-size:11px;color:var(--text2)">${pctKpi}%</div>
           <div class="pb"><div class="pf" style="width:${Math.min(100,pctKpi)}%;background:${fcKpi}"></div></div></td>
-      <td><div style="font-size:10px;color:var(--text2)">${pctPay}%</div>
+      <td><div style="font-size:11px;color:var(--text2)">${pctPay}%</div>
           <div class="pb"><div class="pf" style="width:${Math.min(100,pctPay)}%;background:${fcPay}"></div></div></td>
       <td>${stBadge(t.total)}</td></tr>
     <tr id="empOtDetailRow_${rowKey}" style="display:none"><td colspan="9" style="background:var(--bg2);padding:12px 16px" id="empOtDetailContent_${rowKey}"></td></tr>`;
@@ -3608,49 +3497,6 @@ function renderSavedMonths() {
     }).join('');
 }
 
-// ============================================================
-//  EXPORT EXCEL
-// ============================================================
-function exportAll() {
-  const keys = Object.keys(DB).sort();
-  if (!keys.length) { toast('Không có dữ liệu để xuất'); return; }
-  const wb = XLSX.utils.book_new();
-
-  keys.forEach(mk => {
-    const periods = buildPeriods(mk);
-    const header = ['Nhân viên','Phòng ban', ...periods.map(p=>`OT ${p.label}`), '% Giới hạn (70h)', 'Trạng thái'];
-    const rows = [header];
-    const names = DB[mk].names;
-    names.forEach(n => {
-      const e = DB[mk].employees[n];
-      const perPeriod = periods.map((p,pi) => getTotals(mk, '__all__', pi).find(x=>x.name===n)?.total ?? 0);
-      const finalTotal = perPeriod.length ? perPeriod[perPeriod.length-1] : 0;
-      rows.push([n, e.dept, ...perPeriod, Math.round(finalTotal/70*100)+'%',
-                 finalTotal>70?'Vượt mức':'Bình thường']);
-    });
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-    ws['!cols'] = [{wch:22},{wch:16}, ...periods.map(()=>({wch:18})), {wch:14},{wch:11}];
-    XLSX.utils.book_append_sheet(wb, ws, fmtMK(mk).replace(/[\/ ]/g,'_').slice(0,30));
-  });
-
-  const sumRows = [['Tháng','Phòng ban','Tổng NV','Vượt 70h','Bình thường','Tổng OT (h)']];
-  keys.forEach(mk => {
-    const allD = Object.keys(DB[mk].depts||{}).sort();
-    allD.forEach(dept => {
-      const nvs  = DB[mk].depts[dept];
-      const tots = nvs.map(n=>Math.round(totalOf(DB[mk].employees[n])*60)/60);
-      sumRows.push([fmtMK(mk), dept, nvs.length,
-        tots.filter(t=>t>70).length, tots.filter(t=>t<=70).length,
-        Math.round(tots.reduce((a,b)=>a+b,0)*60)/60]);
-    });
-  });
-  const wsSum = XLSX.utils.aoa_to_sheet(sumRows);
-  wsSum['!cols'] = [{wch:14},{wch:16},{wch:8},{wch:10},{wch:12},{wch:11}];
-  XLSX.utils.book_append_sheet(wb, wsSum, 'Tóm_tắt_phòng_ban');
-
-  XLSX.writeFile(wb, `OT_Report_${new Date().toISOString().slice(0,10)}.xlsx`);
-  toast('Đã xuất file Excel!');
-}
 
 // ============================================================
 //  EXPORT HTML REPORT (with charts)
@@ -3777,13 +3623,13 @@ function buildReportHtml(mode) {
   .section-sub { font-size:11.5px; color:#888; margin-bottom:10px; }
   .kpi-row { display:flex; gap:12px; margin-bottom:14px; flex-wrap:wrap; }
   .kpi { flex:1; min-width:110px; background:#F3F5FA; border-radius:10px; padding:10px 12px; }
-  .kpi .l { font-size:10.5px; color:#888; }
+  .kpi .l { font-size:11px; color:#888; }
   .kpi .v { font-size:19px; font-weight:800; color:#14181F; margin-top:2px; }
   table { width:100%; border-collapse:collapse; font-size:12px; margin-bottom:4px; }
   th { text-align:left; background:#F3F5FA; padding:6px 8px; font-weight:700; color:#444; border-bottom:1px solid #E0E0E0; }
   td { padding:5px 8px; border-bottom:1px solid #F0F0F0; }
   tr:nth-child(even) td { background:#FAFAFA; }
-  .badge { display:inline-block; padding:1px 8px; border-radius:999px; font-size:10.5px; font-weight:700; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:700; }
   .bd { background:#FCE9E7; color:#C0392B; }
   .bo { background:#E8F3E5; color:#2E7D32; }
   .empty-note { color:#999; font-style:italic; padding:10px 0; }
@@ -3805,13 +3651,13 @@ function buildReportHtml(mode) {
       <div class="kpi"><div class="l">Tổng nhân viên</div><div class="v">${totals.length}</div></div>
       <div class="kpi"><div class="l">NV vượt mức (&gt;70h)</div><div class="v" style="color:#C0392B">${overCount}</div></div>
       <div class="kpi"><div class="l">OT trung bình</div><div class="v">${fmtH(avgOt)}</div></div>
-      <div class="kpi"><div class="l">OT cao nhất</div><div class="v">${fmtH(maxOt)}</div><div style="font-size:10px;color:#888">${maxNv}</div></div>
+      <div class="kpi"><div class="l">OT cao nhất</div><div class="v">${fmtH(maxOt)}</div><div style="font-size:11px;color:#888">${maxNv}</div></div>
     </div>
     <div style="font-size:12px;font-weight:700;color:#444;margin-bottom:2px">Top ${Math.min(10,top15.length)} nhân viên theo tổng OT</div>
     ${buildSvgBarChart(top15.slice(0,10).map(t=>({name:t.name, value:t.total})), {color:'#2D6CDF'})}
     <table><thead><tr><th>#</th><th>Nhân viên</th><th>Phòng ban</th><th>Tổng OT</th><th>Trạng thái</th></tr></thead>
     <tbody>${top15.map((t,i)=>`<tr><td class="num">${i+1}</td><td>${t.name}</td><td>${t.dept||'—'}</td><td class="num">${fmtH(t.total)}</td><td>${t.total>70?'<span class="badge bd">Vượt mức</span>':t.total>45?'<span class="badge bd" style="background:#FDF1DE;color:#B8790C">Vượt mức 45</span>':'<span class="badge bo">Bình thường</span>'}</td></tr>`).join('')}</tbody></table>
-    <div style="font-size:10.5px;color:#999;margin-top:4px">Hiển thị top ${top15.length}/${totals.length} nhân viên theo tổng OT.</div>
+    <div style="font-size:11px;color:#999;margin-top:4px">Hiển thị top ${top15.length}/${totals.length} nhân viên theo tổng OT.</div>
     `}
   </div>
 
@@ -3848,7 +3694,7 @@ function buildReportHtml(mode) {
     ${buildSvgBarChart(deptWlb_q.filter(d=>d.wlb!==null).map(d=>({name:d.name, value:d.wlb})), {color:'#2E7D32', unit:'%'})}
     <table><thead><tr><th>Phòng ban</th><th>Tổng OT</th><th>Tổng Off</th><th>WLB</th><th>Kết quả</th></tr></thead>
     <tbody>${deptWlb_q.map(d=>`<tr><td><strong>${d.name}</strong></td><td class="num">${fmtH(d.ot)}</td><td class="num">${fmtH(d.off)}</td><td class="num" style="color:${wlbColorR(d.wlb)};font-weight:700">${d.wlb===null?'—':d.wlb+'%'}</td><td>${wlbBadgeR(d.wlb)}</td></tr>`).join('')}</tbody></table>
-    <div style="font-size:10.5px;color:#999;margin-top:6px">Ngưỡng: &gt;${reportWlbThreshold} = Đạt, ≤${reportWlbThreshold} = Không đạt. Các tháng trong quý: ${qMksArr.map(fmtMK).join(', ')}.</div>
+    <div style="font-size:11px;color:#999;margin-top:6px">Ngưỡng: &gt;${reportWlbThreshold} = Đạt, ≤${reportWlbThreshold} = Không đạt. Các tháng trong quý: ${qMksArr.map(fmtMK).join(', ')}.</div>
     `}
   </div>
 
@@ -4702,160 +4548,6 @@ function setWlbTab(tab) {
   scheduleChartResize();
 }
 
-// Đọc file Off day: mỗi dòng = 1 ngày nghỉ của 1 NV. Cột: Staff Code, Tên, Phòng ban, Ngày nghỉ (dd/mm/yyyy)
-async function handleOffDayFile(inp) {
-  const files = Array.from(inp.files || []);
-  if (!files.length) return;
-  let totalCnt = 0; const allMonths = new Set();
-
-  for (const file of files) {
-    const bin = await new Promise((res,rej) => {
-      const r = new FileReader(); r.onload = e=>res(e.target.result); r.onerror=rej; r.readAsBinaryString(file);
-    });
-    try {
-      const wb = XLSX.read(bin, {type:'binary'});
-      // Tìm sheet Off-Day nếu có nhiều sheet
-      let sheetName = wb.SheetNames[0];
-      for (const sn of wb.SheetNames) {
-        if (/off.?day|ngay.?nghi/i.test(sn)) { sheetName = sn; break; }
-      }
-      const ws = wb.Sheets[sheetName];
-      // Đọc 2 bản: raw:true để lấy SỐ chính xác cho dữ liệu ngày nghỉ,
-      // raw:false để lấy CHỮ đã định dạng cho dòng tiêu đề — vì nếu ô "Jan/Feb..." trong
-      // Excel được nhập dưới dạng ngày tháng (date) thay vì chữ thường, đọc raw:true sẽ
-      // trả về số serial ngày (vd 46023) chứ không phải "Jan", khiến không dò được cột tháng.
-      const aoa = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:null});
-      const aoaText = XLSX.utils.sheet_to_json(ws, {header:1, raw:false, defval:null});
-
-      // ── Bước 1: Lấy năm từ tiêu đề file (vd "LIST OF STAFF UNDER MONITORING 2026") ──
-      let year = new Date().getFullYear();
-      for (let r = 0; r < Math.min(5, aoaText.length); r++) {
-        for (const cell of (aoaText[r]||[])) {
-          const m = String(cell||'').match(/20\d{2}/);
-          if (m) { year = parseInt(m[0]); break; }
-        }
-      }
-
-      // ── Bước 2: Tìm header row có tên tháng (Jan, Feb, Mar...) — dò trên bản TEXT đã format ──
-      const MONTH_SHORT = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
-      let headerRowIdx = -1;
-      let monthCols = {};   // colIdx → month number (1–12)
-      let codeCol = -1, nameCol = -1, deptCol = -1;
-
-      for (let r = 0; r < Math.min(12, aoaText.length); r++) {
-        const row = aoaText[r] || [];
-        const monthHits = row.filter(c => MONTH_SHORT.includes(String(c||'').trim().toLowerCase().slice(0,3))).length;
-        if (monthHits >= 3) {
-          headerRowIdx = r;
-          row.forEach((cell, ci) => {
-            const s = String(cell||'').trim().toLowerCase();
-            const mIdx = MONTH_SHORT.indexOf(s.slice(0,3));
-            if (mIdx >= 0) monthCols[ci] = mIdx + 1;
-            if (/staff.{0,2}code|mã.{0,2}nv|msnv/i.test(s)) codeCol = ci;
-            if (/staff.{0,2}name|họ.{0,2}tên|ho.{0,2}ten/i.test(s)) nameCol = ci;
-            if (/dept|phòng|phong/i.test(s)) deptCol = ci;
-          });
-          // Fallback: tìm cột Staff Code theo pattern S\d+ trong dòng đầu data (dùng bản text)
-          if (codeCol < 0 && aoaText[r+1]) {
-            aoaText[r+1].forEach((cell, ci) => {
-              if (/^S\d{4,6}$/i.test(String(cell||'').trim())) codeCol = ci;
-            });
-          }
-          // Fallback name: cột liền sau Staff Code
-          if (nameCol < 0 && codeCol >= 0) nameCol = codeCol + 1;
-          break;
-        }
-      }
-
-      if (headerRowIdx < 0 || Object.keys(monthCols).length === 0) {
-        // Thử format cũ (1 dòng = 1 ngày nghỉ)
-        const rows = XLSX.utils.sheet_to_json(ws, {defval:''});
-        let cnt = 0; const months = new Set();
-        rows.forEach(row => {
-          const vals = Object.values(row);
-          const name = String(row['Họ tên']||row['Ho ten']||row['Name']||vals[1]||'').trim();
-          const dept = String(row['Phòng ban']||row['Phong ban']||row['Department']||vals[2]||'Chưa phân loại').trim();
-          const code = String(row['Staff Code']||row['Mã NV']||row['MSNV']||vals[0]||'').trim();
-          const dateRaw = row['Ngày nghỉ']||row['Ngay nghi']||row['Off Date']||row['Date']||vals[3]||'';
-          if (!name || !dateRaw) return;
-          const d = parseDDMMYYYY(String(dateRaw).trim());
-          if (!d) return;
-          const mk = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
-          if (!OFF_DB[mk]) OFF_DB[mk] = { employees:{}, names:[], depts:{} };
-          if (!OFF_DB[mk].employees[name]) { OFF_DB[mk].employees[name] = {offTotal:0, dept, code}; OFF_DB[mk].names.push(name); }
-          OFF_DB[mk].employees[name].offTotal++;
-          if (!OFF_DB[mk].depts[dept]) OFF_DB[mk].depts[dept] = [];
-          if (!OFF_DB[mk].depts[dept].includes(name)) OFF_DB[mk].depts[dept].push(name);
-          cnt++; months.add(mk);
-        });
-        totalCnt += cnt; months.forEach(m => allMonths.add(m));
-        continue;
-      }
-
-      // ── Bước 3: Đọc từng dòng nhân viên ──
-      let cnt = 0; const months = new Set();
-      for (let r = headerRowIdx + 1; r < aoa.length; r++) {
-        const rowText = aoaText[r] || [];
-        const row = aoa[r] || [];
-        const code = codeCol >= 0 ? String(rowText[codeCol]||'').trim() : '';
-        const name = nameCol >= 0 ? String(rowText[nameCol]||'').trim() : '';
-        if (!name && !code) continue;
-        const staffName = name || code;
-        const staffCode = code;
-
-        // Tra phòng ban từ DB OT (vì file Off Day thường không có cột phòng ban)
-        let dept = deptCol >= 0 ? String(rowText[deptCol]||'').trim() : '';
-        if (!dept || dept === '__unknown__') {
-          // Tìm trong DB theo staff code hoặc tên
-          for (const mk of Object.keys(DB)) {
-            const dbEmp = DB[mk].employees[staffName];
-            if (dbEmp) { dept = dbEmp.dept || dept; break; }
-            if (staffCode) {
-              const byCode = DB[mk].names.find(n => DB[mk].employees[n]?.staffCode === staffCode);
-              if (byCode) { dept = DB[mk].employees[byCode].dept || dept; break; }
-            }
-          }
-        }
-        if (!dept) dept = 'Chưa phân loại';
-
-        // Đọc số ngày nghỉ cho từng tháng
-        for (const [colIdxStr, monthNum] of Object.entries(monthCols)) {
-          const colIdx = parseInt(colIdxStr);
-          const rawVal = row[colIdx];
-          if (rawVal === null || rawVal === undefined || rawVal === '') continue;
-          const offDays = parseFloat(String(rawVal).replace(/[^\d.]/g,''));
-          if (isNaN(offDays) || offDays <= 0) continue;
-
-          const mk = `${year}-${String(monthNum).padStart(2,'0')}`;
-          if (!OFF_DB[mk]) OFF_DB[mk] = { employees:{}, names:[], depts:{} };
-          if (!OFF_DB[mk].employees[staffName]) {
-            OFF_DB[mk].employees[staffName] = { offTotal:0, dept, code:staffCode };
-            OFF_DB[mk].names.push(staffName);
-          }
-          OFF_DB[mk].employees[staffName].offTotal = (OFF_DB[mk].employees[staffName].offTotal||0) + offDays;
-          if (dept && dept !== 'Chưa phân loại') {
-            if (!OFF_DB[mk].depts[dept]) OFF_DB[mk].depts[dept] = [];
-            if (!OFF_DB[mk].depts[dept].includes(staffName)) OFF_DB[mk].depts[dept].push(staffName);
-          }
-          cnt++; months.add(mk);
-        }
-      }
-      totalCnt += cnt; months.forEach(m => allMonths.add(m));
-    } catch(e) { console.error('Off day parse error:', e); toast('Lỗi đọc file: ' + e.message); }
-  }
-
-  inp.value = '';
-  saveOffDB();
-  const mArr = [...allMonths].sort();
-  const logEl = document.getElementById('offDayLog');
-  if (logEl) logEl.textContent = totalCnt
-    ? `✅ Đã đọc ${totalCnt} bản ghi · ${mArr.length} tháng: ${mArr.map(fmtMK).join(', ')}`
-    : '❌ Không đọc được — kiểm tra file có sheet "Off-Day List" và cột tháng (Jan, Feb...).';
-  renderWlbSummary();
-  renderWlb();
-  toast(totalCnt ? `Upload Off Day thành công! (${mArr.length} tháng)` : 'Lỗi đọc file Off Day');
-  if (totalCnt) offerPublish(`Off Day (${mArr.length} tháng)`, false);
-}
 
 // ============================================================
 //  WLB — NGUỒN DỮ LIỆU RIÊNG TỪ FILE EXCEL "OT List" + "Off-Day List"
@@ -5502,7 +5194,7 @@ function approvalBoxHtml(group, proj, mp, mk) {
   const projEsc = proj.replace(/'/g,"\\'");
   const stHtml = `<div style="font-weight:700;font-size:13px;color:${status==='approved'?'var(--green)':status==='rejected'?'#C0392B':'var(--text3)'}">${status==='approved'?'✅ Đã duyệt':status==='rejected'?'❌ Từ chối':'Chưa duyệt'}</div>`;
   const cmHtml = comment ? `<div style="font-size:12.5px;color:var(--text);margin-top:4px;line-height:1.5;white-space:pre-wrap">${comment.replace(/</g,'&lt;')}</div>` : '';
-  const whoHtml = (status && mp.approvedByName) ? `<div style="font-size:10.5px;color:var(--text3);margin-top:3px">${String(mp.approvedByName).replace(/</g,'&lt;')}${mp.approvedAt ? ' · ' + new Date(mp.approvedAt).toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}) : ''}</div>` : '';
+  const whoHtml = (status && mp.approvedByName) ? `<div style="font-size:11px;color:var(--text3);margin-top:3px">${String(mp.approvedByName).replace(/</g,'&lt;')}${mp.approvedAt ? ' · ' + new Date(mp.approvedAt).toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}) : ''}</div>` : '';
   if (!isManager()) return `<div>${stHtml}${cmHtml}${whoHtml}</div>`;
   const icon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><path d="M9 14l2 2 4-4"/></svg>';
   return `<div>
@@ -5672,7 +5364,7 @@ function renderStaffEditEmployees() {
   const rowHtml = (code, isAdd, isIn) => {
     const chosen = staffEditMoves[code] || '';
     const pend = pendingMoveOf(code, mk);
-    const pendTxt = isIn ? `<span style="color:var(--green);font-size:10.5px;font-weight:600">✔ vào dự án này, tính OT từ ${fmtIsoVN(staffEditDates[code] || incomingMoveDate(code))}</span>` : (pend ? `<span style="color:#B8730F;font-size:10.5px">→ ${labelOfProjKey(pend.key)} từ ${fmtMK(pend.mk)}</span>` : '');
+    const pendTxt = isIn ? `<span style="color:var(--green);font-size:11px;font-weight:600">✔ vào dự án này, tính OT từ ${fmtIsoVN(staffEditDates[code] || incomingMoveDate(code))}</span>` : (pend ? `<span style="color:#B8730F;font-size:11px">→ ${labelOfProjKey(pend.key)} từ ${fmtMK(pend.mk)}</span>` : '');
     const ot = (!isIn && otBy[code] != null) ? `${fmtH(Math.round(otBy[code]*60)/60)}` : '—';
     const isDel = staffEditDeletes.includes(code);
     const curMk = companyMonthInfo(new Date()).monthKey;
@@ -5780,7 +5472,7 @@ function staffCellHtml(group, proj, mk) {
   const sp = projStaffSplit(group, proj, mk), n = sp.act.length;
   const inc = sp.incoming.length, out = sp.outgoing.length;
   return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:90px;gap:6px">
-    <div style="font-size:12.5px"><strong style="font-size:16px">${n}</strong> NV${inc ? `<div style="font-size:10.5px;color:var(--green)">+${inc} sắp vào</div>` : ''}${out ? `<div style="font-size:10.5px;color:#B8730F">−${out} sắp chuyển đi</div>` : ''}</div>
+    <div style="font-size:12.5px"><strong style="font-size:16px">${n}</strong> NV${inc ? `<div style="font-size:11px;color:var(--green)">+${inc} sắp vào</div>` : ''}${out ? `<div style="font-size:11px;color:#B8730F">−${out} sắp chuyển đi</div>` : ''}</div>
     <button class="btn" style="padding:6px 12px;line-height:1;display:inline-flex;align-items:center" onclick="openStaffEditModal('${group}','${projEsc}','${mk}')" title="Xem / chỉnh nhân sự & di chuyển dự án / phòng ban"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M21 21v-2a4 4 0 00-3-3.87"/><path d="M17 3.13a4 4 0 010 7.75"/></svg></button>
   </div>`;
 }
@@ -5808,12 +5500,12 @@ function projNameCellHtml(group, proj, mk) {
   const projEsc = proj.replace(/'/g,"\\'");
   if (proj === UNASSIGNED_PROJ) {
     return `<div style="font-weight:700;color:#B8730F">⚠️ ${proj}</div>
-      <div style="font-size:10.5px;color:var(--text3);margin-top:4px;line-height:1.5">NV mới/chưa có dự án — chờ PM xác nhận: bấm 👁️ ở cột Kế hoạch nhân sự → "Chuyển đến…"</div>`;
+      <div style="font-size:11px;color:var(--text3);margin-top:4px;line-height:1.5">NV mới/chưa có dự án — chờ PM xác nhận: bấm 👁️ ở cột Kế hoạch nhân sự → "Chuyển đến…"</div>`;
   }
   return `<div style="font-weight:600">${proj}</div>
     <div style="margin-top:4px;display:flex;gap:6px">
-      <button class="btn" style="padding:2px 8px;font-size:10.5px" onclick="renameProjectPrompt('${group}','${projEsc}')">Đổi tên</button>
-      <button class="btn btn-danger" style="padding:2px 8px;font-size:10.5px" onclick="deleteProjectConfirm('${group}','${projEsc}')">Xoá</button>
+      <button class="btn" style="padding:2px 8px;font-size:11px" onclick="renameProjectPrompt('${group}','${projEsc}')">Đổi tên</button>
+      <button class="btn btn-danger" style="padding:2px 8px;font-size:11px" onclick="deleteProjectConfirm('${group}','${projEsc}')">Xoá</button>
     </div>`;
 }
 
@@ -5886,7 +5578,7 @@ function buildActionPlanTableSED(tbodyId, mk) {
   const rowsHtml = [];
   rowsHtml.push(`<tr class="${isAutoRejected ? 'row-rejected' : ''}">
     <td style="text-align:center;color:var(--text2)">1</td>
-    <td><div style="font-weight:600">S-ED (tất cả)</div><div style="font-size:10.5px;color:var(--text3);margin-top:2px">Tự động lấy từ Danh sách NV OT</div></td>
+    <td><div style="font-weight:600">S-ED (tất cả)</div><div style="font-size:11px;color:var(--text3);margin-top:2px">Tự động lấy từ Danh sách NV OT</div></td>
     <td style="font-size:12px;line-height:1.8;white-space:nowrap">
       OT thường: <strong>${fmtH(Math.round((otNormal)*60)/60)}</strong><br>
       OT đêm: <strong style="color:#C0392B">${fmtH(Math.round(otNight*60)/60)}</strong><br>
@@ -5927,27 +5619,7 @@ function buildActionPlanTableSED(tbodyId, mk) {
   tbody.innerHTML = rowsHtml.join('');
 }
 
-function setApprovalStatus(group, proj, status, mk) {
-  if (!requireManager('duyệt / từ chối Action Plan')) return;
-  const mp = getMonthPlan(group, proj, mk); if (!mp) return;
-  const comment = (mp.approvedBy||'').includes('|') ? mp.approvedBy.slice(mp.approvedBy.indexOf('|')+1) : (mp.approvedBy||'');
-  mp.approvedBy = `${status}|${comment}`;
-  markPlanDirty(group, proj, mk);
-  saveProjectsDB();
-  renderActionPlan();
-  toast(status === 'APPROVED' ? 'Đã duyệt' : 'Đã từ chối');
-  notify('all', { type:'approval', k:`approval:${group}::${proj}::${mk}`, ic: status === 'APPROVED' ? '✅' : '❌',
-    title: `${status === 'APPROVED' ? 'Đã duyệt' : 'Đã từ chối'} Action Plan — ${proj}`,
-    body: `Tháng ${fmtMK(mk)} · ${notifActorLabel()}${comment ? ' · ' + comment.slice(0, 120) : ''}`, mk });
-}
-function setApprovalComment(group, proj, comment, mk) {
-  if (!requireManager('nhập comment duyệt')) { renderActionPlan(); return; }
-  const mp = getMonthPlan(group, proj, mk); if (!mp) return;
-  const status = (mp.approvedBy||'').startsWith('APPROVED|') ? 'APPROVED' : (mp.approvedBy||'').startsWith('REJECTED|') ? 'REJECTED' : '';
-  mp.approvedBy = status ? `${status}|${comment}` : comment;
-  markPlanDirty(group, proj, mk);
-  saveProjectsDB();
-}
+
 // Xem danh sách NV theo 1 mảng staff code cụ thể (dùng cho hàng "S-ED (tất cả)" tự động,
 // không nằm trong PROJECTS_DB nên không dùng chung viewProjectEmployees được).
 function viewProjectEmployeesByCodes(codesJson, label, mk) {
@@ -6337,16 +6009,7 @@ function wlbXlsTotalOff(monthNum, dept) {
     .filter(e => (!dept || dept==='__all__' || e.dept===dept) && wlbCounts(e, monthNum, cur))
     .reduce((s,e)=> s + (e.off[monthNum]||0), 0);
 }
-// Nhóm Quý theo QUÝ LỊCH, không chồng lấp: Q1=T1-3, Q2=T4-6, Q3=T7-9, Q4=T10-12.
-function wlbXlsQuarterGroups() {
-  const months = wlbXlsMonthsWithData();
-  const groups = [];
-  for (let q = 1; q <= 4; q++) {
-    const ms = [3*q-2, 3*q-1, 3*q].filter(m => months.includes(m));
-    if (ms.length) groups.push({ key:'Q'+q, label:`Quý ${q} (${MONTH_NAMES_VI[3*q-3]}–${MONTH_NAMES_VI[3*q-1]})`, months: ms });
-  }
-  return groups;
-}
+
 // Trả về danh sách "mk" (định dạng YYYY-MM) tương ứng các tháng có dữ liệu trong WLB_XLS —
 // để gộp vào allMks của trang WLB, đảm bảo dropdown tháng vẫn hiện đủ dù người dùng CHỈ
 // upload file Excel WLB (chưa có dữ liệu OT/Off Day nào khác).
@@ -6410,15 +6073,6 @@ function getTotalOT(mk, deptFilter) {
   return names.reduce((s, n) => s + totalOf(m.employees[n] || {}), 0);
 }
 
-function clearOffDay() {
-  if (!requireAdmin('xoá dữ liệu Off Day')) return;
-  if (!confirm('Xóa toàn bộ dữ liệu Off Day? Không thể khôi phục!')) return;
-  OFF_DB = {};
-  saveOffDB();
-  renderWlbSummary();
-  if (document.getElementById('pg-wlb')?.classList.contains('show')) renderWlb();
-  toast('Đã xóa toàn bộ dữ liệu Off Day');
-}
 
 function renderWlbSummary() {
   const keys = Object.keys(OFF_DB).sort();
@@ -6860,7 +6514,7 @@ function renderWlbCore() {
           const monthNum = parseInt(mk.split('-')[1], 10);
           const projRows = wlbProjectList([monthNum]).map(proj => {
             const w = getProjectWlbForMonth('HCM-EC', proj, monthNum);
-            return { name: projShort(proj), display: wlbDisplayWithWarn(w.wlb, w.ot) + `<div style="font-size:10px;color:var(--text3);font-weight:400">Off ${w.off} ngày ÷ OT ${fmtH(w.ot)}</div>`, nv: wlbProjNv(proj, monthNum) };
+            return { name: projShort(proj), display: wlbDisplayWithWarn(w.wlb, w.ot) + `<div style="font-size:11px;color:var(--text3);font-weight:400">Off ${w.off} ngày ÷ OT ${fmtH(w.ot)}</div>`, nv: wlbProjNv(proj, monthNum) };
           });
           rows.push(`<tr><td colspan="6" style="padding:0;border:none"><div id="${boxId}" style="display:none;padding:6px 0 10px 18px"></div></td></tr>`);
           // Điền nội dung ngay (ẩn sẵn) — không đợi bấm mới tính, vì dữ liệu WLB theo dự án nhẹ.
@@ -7045,7 +6699,7 @@ function renderWlbCore() {
           const monthNums = mks.map(mk => parseInt(mk.split('-')[1], 10));
           const projRows = wlbProjectList(monthNums).map(proj => {
             const w = getProjectWlbForMonths('HCM-EC', proj, monthNums);
-            return { name: projShort(proj), display: wlbDisplayWithWarn(w.wlb, w.ot) + `<div style="font-size:10px;color:var(--text3);font-weight:400">Off ${w.off} ngày ÷ OT ${fmtH(w.ot)}</div>`, nv: wlbProjNv(proj, parseInt(mks[mks.length-1].split('-')[1],10)) };
+            return { name: projShort(proj), display: wlbDisplayWithWarn(w.wlb, w.ot) + `<div style="font-size:11px;color:var(--text3);font-weight:400">Off ${w.off} ngày ÷ OT ${fmtH(w.ot)}</div>`, nv: wlbProjNv(proj, parseInt(mks[mks.length-1].split('-')[1],10)) };
           });
           qRows.push(`<tr><td colspan="6" style="padding:0;border:none"><div id="${boxId}" style="display:none;padding:6px 0 10px 18px"></div></td></tr>`);
           setTimeout(() => fillProjectBox(boxId, projRows, 'WLB'), 0);
@@ -7177,7 +6831,7 @@ function renderLateGridTable(theadId, tbodyId, empList) {
     const dd = String(d.getDate()).padStart(2,'0');
     const mm = String(d.getMonth()+1).padStart(2,'0');
     return `<th style="text-align:center;min-width:56px;${isWeekend?'background:var(--red-bg)':'background:var(--accent-bg)'}">
-      <div style="font-size:9px;color:var(--text2);font-weight:700;text-transform:none">${WEEKDAY_ABBR_EN[dow]}</div>
+      <div style="font-size:11px;color:var(--text2);font-weight:700;text-transform:none">${WEEKDAY_ABBR_EN[dow]}</div>
       <div style="font-size:11px;font-family:var(--font-mono);color:var(--text)">${dd}/${mm}</div>
     </th>`;
   }).join('');
@@ -7226,7 +6880,7 @@ function buildLateGridTableHTML(empList) {
     const dd = String(d.getDate()).padStart(2,'0');
     const mm = String(d.getMonth()+1).padStart(2,'0');
     return `<th style="text-align:center;min-width:56px;${isWeekend?'background:var(--red-bg)':'background:var(--accent-bg)'}">
-      <div style="font-size:9px;color:var(--text2);font-weight:700;text-transform:none">${WEEKDAY_ABBR_EN[dow]}</div>
+      <div style="font-size:11px;color:var(--text2);font-weight:700;text-transform:none">${WEEKDAY_ABBR_EN[dow]}</div>
       <div style="font-size:11px;font-family:var(--font-mono);color:var(--text)">${dd}/${mm}</div>
     </th>`;
   }).join('');

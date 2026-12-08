@@ -200,7 +200,7 @@
   .late-grid-month-title:first-child { margin-top: 0; }
 
   /* BADGES */
-  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .02em; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
   .bd { background: var(--red-bg); color: var(--red); }
   .bw { background: var(--amber-bg); color: var(--amber); }
   .bo { background: var(--green-bg); color: var(--green); }

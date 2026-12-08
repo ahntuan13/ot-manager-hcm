@@ -1,0 +1,8 @@
+{
+  "name": "ot-manager-hcm",
+  "private": true,
+  "scripts": {
+    "test": "node tests/run.js",
+    "audit": "node tests/audit-ux.js"
+  }
+}

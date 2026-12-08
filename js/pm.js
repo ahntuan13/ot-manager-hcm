@@ -49,7 +49,6 @@ function pmBadges(p, g) {
   return pmTeamsOfProject(p, g).map(t => `<span class="pm-tag pm-${t}">${PM_TEAMS[t]}</span>`).join('');
 }
 function pmProjectsOf(code) { const e = EMP_DB[code]; return (e && e.pm && e.pm.projs) || []; }
-function pmProjEmpCount(k) { const s = pmSplitKey(k); const p = PROJECTS_DB && PROJECTS_DB[s.g] && PROJECTS_DB[s.g][s.p]; return p ? (p.employees || []).length : 0; }
 
 // ── Thao tác (chỉ Quản lý/Admin) ──
 function pmSave(msg) {
@@ -80,10 +79,7 @@ function pmSetGroup(code, t) {
   if (!requireManager('đổi nhóm PM')) return; const e = EMP_DB[code]; if (!e || !e.pm) return;
   e.pm.team = PM_TEAMS[t] ? [t] : []; e.at = Date.now(); pmSave();
 }
-function pmToggleTeam(code, t) {
-  if (!requireManager('đổi nhóm PM')) return; const e = EMP_DB[code]; if (!e || !e.pm) return;
-  const s = new Set(e.pm.team || []); s.has(t) ? s.delete(t) : s.add(t); e.pm.team = ['CS', 'PB'].filter(x => s.has(x)); e.at = Date.now(); pmSave();
-}
+
 function pmAssign(code, k, d) {
   if (!requireManager('gán dự án cho PM')) return; const e = EMP_DB[code]; if (!e || !e.pm || !k) return;
   d = d || ''; e.pm.projs = e.pm.projs || [];

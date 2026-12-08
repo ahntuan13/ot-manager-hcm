@@ -44,11 +44,7 @@ function catExportPmReport() {
 function catSetTab(t) { catTab = t; renderCatalog(); }
 function catReload() { renderCatalog(); try { pmRefreshOthers(); } catch (e) {} }
 
-// ── Chọn nhiều thao tác ──
-function catAddProjectToPm(code) {
-  const k = document.getElementById('catSel_' + code)?.value, d = document.getElementById('catDisc_' + code)?.value || '';
-  if (!k) { toast('⚠️ Chọn dự án cần gán.'); return; } pmAssign(code, k, d);
-}
+
 function catAddPmToProject(k) {
   const id = k.replace(/[^A-Za-z0-9]/g, '_'), c = document.getElementById('catPmSel_' + id)?.value, d = document.getElementById('catPmDisc_' + id)?.value || '';
   if (!c) { toast('⚠️ Chọn PM cần gán.'); return; } pmAssign(c, k, d);

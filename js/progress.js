@@ -545,7 +545,7 @@ function progHasCycle(pr) {
   const dfs = i => { if (st[i] === 1) return true; if (st[i] === 2) return false; st[i] = 1; for (const p of (pr.tasks[i].pred || [])) { const j = idx[p.u]; if (j !== undefined && dfs(j)) return true; } st[i] = 2; return false; };
   return pr.tasks.some((t, i) => dfs(i));
 }
-function progBlock(pr, i) { const C = progCalc(pr); return [i, C.end[i]]; }
+
 function progMove(i, dir) {
   const pr = PROG_DB[progSel], T = pr.tasks, C = progCalc(pr), [a, b] = [i, C.end[i]];
   if (dir < 0) {
