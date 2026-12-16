@@ -216,9 +216,10 @@ function renderPuDelivery() {
   const orphans = all.filter(a => !a.proj && match(a));
   if (orphans.length && c.proj === '__all__' && (document.getElementById('puPmFilter')?.value || '__all__') === '__all__' && (document.getElementById('puTeamFilter')?.value || '__all__') === '__all__') {
     const bySrc = {}; orphans.forEach(a => (bySrc[a.x.src || '(không rõ dự án)'] = bySrc[a.x.src || '(không rõ dự án)'] || []).push(a));
-    html += `<div class="card" style="border-left:4px solid #E8A33D"><div class="card-title" style="margin-bottom:6px">⚠️ Chưa gán dự án Action Plan <span style="font-weight:400;font-size:11.5px;color:var(--text2)">— ${orphans.length} hàng. Chọn dự án tương ứng cho từng nhóm (lưu lại cho lần nhập sau).</span></div>` +
+    html += `<div class="card" style="border-left:4px solid #E8A33D"><div class="card-title" style="margin-bottom:6px">⚠️ Dự án mới chưa có PM <span style="font-weight:400;font-size:11.5px;color:var(--text2)">— ${orphans.length} hàng. Chọn PM phụ trách: app tạo dự án trong Action Plan và gán PM (lưu lại cho lần nhập sau).</span></div>` +
       Object.keys(bySrc).map(src => `<div style="margin:10px 0 4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${puEsc(src)}</b> <span style="color:var(--text2);font-size:11.5px">(${bySrc[src].length} hàng)</span>
-        <select onchange="puAssignSrc('${encodeURIComponent(src)}', this.value)" style="padding:4px 8px"><option value="">Gán vào dự án…</option>${projs.map(x => `<option value="${puEsc(x.p)}">${puEsc(x.p)}</option>`).join('')}</select></div>
+        <select onchange="puPickPm('${encodeURIComponent(src)}', this)" style="padding:4px 8px" aria-label="Gán PM cho dự án ${puEsc(src)}"><option value="">Gán PM…</option>${puPmOptions()}<option value="__new__">＋ Tạo PM mới…</option></select>
+        <select onchange="puAssignSrc('${encodeURIComponent(src)}', this.value)" style="padding:4px 8px;color:var(--text2)" title="Dùng khi dự án này thật ra đã có trong Action Plan (chỉ khác cách viết tên)" aria-label="Trùng dự án có sẵn cho ${puEsc(src)}"><option value="">↪ Trùng dự án có sẵn…</option>${projs.map(x => `<option value="${puEsc(x.p)}">${puEsc(x.p)}</option>`).join('')}</select></div>
         ${puTable(bySrc[src].map((a, i) => puRow(a.x, a.x.no || i + 1)).join(''))}`).join('') + '</div>';
   }
   // Bộ lọc PM / nhóm (CS, Project Base) — lấy từ danh bạ PM (Nhân lực → PM)
@@ -322,6 +323,76 @@ function puAssignSrc(encSrc, proj) {
   if (!proj) return; const src = decodeURIComponent(encSrc);
   PU_DB['map~' + src] = { meta: 'map', id: 'map~' + src, src, proj, at: Date.now() };
   savePuDb(); renderPuDelivery(); toast(`Đã gán "${src}" → ${proj}`);
+}
+
+// ── Gán PM cho dự án mới (khung "Dự án mới chưa có PM"): tạo dự án Action Plan + gán PM; ai nhập được Excel cũng gán được ──
+const puHcmName = s => { s = puClean(s); return /^HCM[\s_-]/i.test(s) ? s.replace(/^HCM[\s_-]+/i, 'HCM ') : 'HCM ' + s; };   // dự án mới luôn bắt đầu bằng "HCM"
+function puPmOptions() {
+  const l = pmList().sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  const grp = (t, lbl) => { const m = l.filter(e => t ? pmTeamsOf(e).includes(t) : !pmTeamsOf(e).length); return m.length ? `<optgroup label="${lbl}">${m.map(e => `<option value="${puEsc(e.code)}">${puEsc(e.name)}</option>`).join('')}</optgroup>` : ''; };
+  return grp('CS', 'Nhóm CS') + grp('PB', 'Nhóm Project Base') + grp('', 'Chưa phân nhóm');
+}
+let puDp = null;   // { src, pm, disc }
+function puPickPm(encSrc, sel) {
+  const v = sel.value; sel.value = ''; if (!v) return;
+  const src = decodeURIComponent(encSrc);
+  if (src === '(không rõ dự án)') { toast('⚠️ Các hàng này không có tên dự án trong Excel — dùng "Trùng dự án có sẵn" hoặc sửa từng hàng.'); return; }
+  if (v === '__new__') puNewPmDlg(src); else puProjDlg(src, v);
+}
+function puModalClose() { const m = document.getElementById('puDpModal'); if (m) m.remove(); }
+function puNewPmDlg(src) {
+  puModalClose();
+  const ov = document.createElement('div'); ov.className = 'pg-modal'; ov.id = 'puDpModal'; ov.style.display = 'flex';
+  ov.innerHTML = `<div class="pg-mbox" style="max-width:520px"><div style="font-size:18px;font-weight:800;margin-bottom:6px">Tạo PM mới</div>
+    <div style="font-size:12.5px;color:var(--text2);margin-bottom:10px">PM vẫn là nhân viên HCM (như danh bạ PM). Mã NV đã có trong Nhân lực thì app chỉ bật thêm quyền PM, không tạo trùng.</div>
+    <div class="pg-g2"><label>Mã nhân viên *<input id="puNpCode"></label><label>Họ và tên *<input id="puNpName"></label>
+    <label>Phòng ban<select id="puNpDept">${EMP_DEPTS.map(d => `<option value="${d}">${d}</option>`).join('')}</select></label>
+    <label>Nhóm PM<select id="puNpTeam"><option value="">Chưa phân nhóm</option><option value="CS">CS</option><option value="PB">Project Base</option></select></label>
+    <label>Trạng thái<select id="puNpSt"><option value="ot">Tính OT</option><option value="excl">Không tính OT</option></select></label></div>
+    <div class="action-row" style="justify-content:flex-end;margin:14px 0 0"><button class="btn" onclick="puModalClose()">Huỷ</button><button class="btn btn-primary" onclick="puNewPmApply('${encodeURIComponent(src)}')">Tạo PM &amp; tiếp tục</button></div></div>`;
+  document.body.appendChild(ov); setTimeout(() => document.getElementById('puNpCode').focus(), 50);
+}
+function puNewPmApply(encSrc) {
+  const g = id => document.getElementById(id), code = g('puNpCode').value.trim(), name = g('puNpName').value.trim(), team = g('puNpTeam').value;
+  if (!code || !name) { toast('⚠️ Nhập mã nhân viên và họ tên.'); return; }
+  let e = EMP_DB[code];
+  if (e && e.pm) toast('PM này đã có trong danh bạ.');
+  else if (e) { e.pm = { team: team ? [team] : [], projs: [] }; e.at = Date.now(); }
+  else {
+    const dept = g('puNpDept').value, st = g('puNpSt').value;
+    e = EMP_DB[code] = { code, name, dept, pos: '', status: st, note: '', src: 'manual', lock: true, at: Date.now(), pm: { team: team ? [team] : [], projs: [] } };
+    if (st === 'ot') { rosterApplyDept(code, dept); rosterPlaceInPlan(code, dept, '', false); }
+  }
+  saveEmpDb(); puProjDlg(decodeURIComponent(encSrc), code);
+}
+function puProjDlg(src, pmCode) {
+  puModalClose();
+  const e = EMP_DB[pmCode]; if (!e || !e.pm) { toast('⚠️ Không tìm thấy PM.'); return; }
+  const rows = puItems().filter(x => !puProjOf(x) && (x.src || '(không rõ dự án)') === src), ds = [...new Set(rows.map(x => x.disc || ''))];
+  puDp = { src, pm: pmCode };
+  const name = puHcmName(src), hit = puProjects().find(x => puNorm(x.p) === puNorm(name));
+  const groups = Object.keys(PROJECTS_DB || {}).filter(k => !k.startsWith('__'));
+  const ov = document.createElement('div'); ov.className = 'pg-modal'; ov.id = 'puDpModal'; ov.style.display = 'flex';
+  ov.innerHTML = `<div class="pg-mbox" style="max-width:520px"><div style="font-size:18px;font-weight:800;margin-bottom:6px">Tạo dự án mới &amp; gán PM</div>
+    <div style="font-size:12.5px;color:var(--text2);margin-bottom:10px">${hit ? `Đã có dự án <b>${puEsc(hit.p)}</b> trong Action Plan, app sẽ gộp vào đó và gán thêm PM.` : `Dự án “${puEsc(src)}” chưa có trong Action Plan. Tên dự án mới luôn bắt đầu bằng “HCM”.`}</div>
+    <div class="pg-g2"><label>Tên dự án<input id="puDpName" value="${puEsc(hit ? hit.p : name)}"></label><label>PM<input value="${puEsc(e.name)}" disabled></label>
+    <label>Nhóm Action Plan<select id="puDpGroup">${groups.map(k => `<option value="${puEsc(k)}"${k === (hit && hit.g || 'HCM-EC') ? ' selected' : ''}>${puEsc(k)}</option>`).join('')}</select></label>
+    <label>Mảng<select id="puDpDisc"><option value="">Cả dự án</option><option value="E"${ds.length === 1 && ds[0] === 'E' ? ' selected' : ''}>E (Điện)</option><option value="M"${ds.length === 1 && ds[0] === 'M' ? ' selected' : ''}>M (Cơ khí)</option></select></label></div>
+    <div class="action-row" style="justify-content:flex-end;margin:14px 0 0"><button class="btn" onclick="puModalClose()">Huỷ</button><button class="btn btn-primary" onclick="puProjApply()">Tạo &amp; gán</button></div></div>`;
+  document.body.appendChild(ov);
+}
+function puProjApply() {
+  const g = id => document.getElementById(id), raw = g('puDpName').value.trim();
+  if (!raw) { toast('⚠️ Nhập tên dự án.'); return; }
+  const name = puHcmName(raw), hit = puProjects().find(x => puNorm(x.p) === puNorm(name));
+  let grp = g('puDpGroup').value, proj = name;
+  if (hit) { proj = hit.p; if (hit.g) grp = hit.g; }
+  if (!(PROJECTS_DB[grp] && PROJECTS_DB[grp][proj]) && !addProject(grp, proj)) { toast('⚠️ Không tạo được dự án (tên trùng hoặc không hợp lệ).'); return; }
+  const { src, pm } = puDp, e = EMP_DB[pm], k = grp + '::' + proj, d = g('puDpDisc').value;
+  PU_DB['map~' + src] = { meta: 'map', id: 'map~' + src, src, proj, at: Date.now() }; savePuDb();
+  e.pm.projs = e.pm.projs || []; if (!e.pm.projs.some(a => a.k === k && (a.d || '') === d)) e.pm.projs.push({ k, d }); e.at = Date.now();
+  puModalClose(); puDp = null;
+  pmSave(`✅ Đã gán "${src}" → ${proj} · PM ${e.name}`); renderPuDelivery();
 }
 
 // ── Thêm / sửa ──

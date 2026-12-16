@@ -82,6 +82,33 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
   ok('hiệu ứng ngày lễ + thông báo không lỗi', errs.length === 0, errs.join(' | '));
   ok('hiệu ứng đúng ngày: 25/12, 01/01, mùng 1 Tết', await p.evaluate(() => [festFxToday(new Date(2026, 11, 25)).kind, festFxToday(new Date(2027, 0, 1)).kind, festFxToday(new Date(2027, 1, 6)).kind, String(festFxToday(new Date(2026, 11, 8)))].join()) === 'xmas,ny,tet,null');
 
+  // 3b. PU Delivery: gán PM cho dự án mới (User cũng gán được; tên dự án mới bắt đầu bằng HCM; tên trùng không tạo dự án thứ 2)
+  errs.length = 0;
+  const PUT = await p.evaluate(() => {
+    const keep = { P: PROJECTS_DB, E: EMP_DB, U: PU_DB, a: window.isManager }; window.isManager = () => false;
+    PROJECTS_DB = { 'HCM-EC': { 'HCM VSAP DN': { employees: [], plans: {} } } };
+    EMP_DB = { S1: { code: 'S1', name: 'PM Mot', dept: 'HCM-EC', status: 'ot', pm: { team: ['CS'], projs: [] } } };
+    PU_DB = { a: { id: 'a', name: 'x', src: 'NITTO DENKO' }, b: { id: 'b', name: 'y', src: 'VSAP DN' } };
+    const run = (src, pm, name) => { puProjDlg(src, pm); document.getElementById('puDpName').value = name; document.getElementById('puDpGroup').value = 'HCM-EC'; document.getElementById('puDpDisc').value = ''; puProjApply(); };
+    const r = {};
+    r.hcm = puHcmName('NITTO DENKO') + '|' + puHcmName('hcm  abc') + '|' + puHcmName('HCM-X');
+    puProjDlg('NITTO DENKO', 'S1'); r.optVal = document.querySelector('#puDpGroup option').getAttribute('value'); puModalClose();   // giá trị phải nằm ở thuộc tính value (lớp đổi tên HCM-EC → S-PROJECT chỉ sửa chữ hiển thị)
+    run('NITTO DENKO', 'S1', 'NITTO DENKO');
+    run('VSAP DN', 'S1', 'VSAP DN');
+    r.projs = Object.keys(PROJECTS_DB['HCM-EC']).sort().join(','); r.pm = EMP_DB.S1.pm.projs.map(x => x.k).sort().join(','); r.map = Object.keys(PU_DB).filter(k => k.startsWith('map~')).sort().join(',');
+    puNewPmDlg('NITTO DENKO'); ['puNpCode', 'puNpName', 'puNpDept', 'puNpTeam', 'puNpSt'].forEach((id, i) => { document.getElementById(id).value = ['S9', 'PM Moi', 'HCM-EC', 'PB', 'excl'][i]; });
+    puNewPmApply(encodeURIComponent('NITTO DENKO')); r.newPm = JSON.stringify(EMP_DB.S9 && EMP_DB.S9.pm) + '|' + (EMP_DB.S9 && EMP_DB.S9.status);
+    puModalClose(); PROJECTS_DB = keep.P; EMP_DB = keep.E; PU_DB = keep.U; window.isManager = keep.a;
+    return r;
+  });
+  ok('PU gán PM: ô nhóm Action Plan có value gốc (HCM-EC)', PUT.optVal === 'HCM-EC', PUT.optVal);
+  ok('PU gán PM: tên dự án mới thêm HCM', PUT.hcm === 'HCM NITTO DENKO|HCM abc|HCM X', PUT.hcm);
+  ok('PU gán PM: tạo HCM NITTO DENKO, tên trùng VSAP DN gộp vào HCM VSAP DN (không tạo dự án thứ 2)', PUT.projs === 'HCM NITTO DENKO,HCM VSAP DN', PUT.projs);
+  ok('PU gán PM: PM được gán cả hai dự án', PUT.pm === 'HCM-EC::HCM NITTO DENKO,HCM-EC::HCM VSAP DN', PUT.pm);
+  ok('PU gán PM: nhớ ánh xạ tên Excel → dự án', PUT.map === 'map~NITTO DENKO,map~VSAP DN', PUT.map);
+  ok('PU tạo PM mới: lưu PM nhóm PB, không tính OT', PUT.newPm === '{"team":["PB"],"projs":[]}|excl', PUT.newPm);
+  ok('PU gán PM không lỗi JS', errs.length === 0, errs.join(' | '));
+
   // 4. dữ liệu thật
   let audit = null;
   if (BACKUP && fs.existsSync(BACKUP)) {
