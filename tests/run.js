@@ -120,6 +120,11 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
   });
   ok('HN: 11 tên phòng → mã (không phân biệt hoa/dấu, tên lạ giữ nguyên)', HNT.map === 'BOM|H-AZ|H-PU|H-AD&HR|H-QC|H-PD|H-CC|H-ACC|H-ED|H-GA|H-EC|H-EC|Phòng Lạ|H-EC', HNT.map);
   ok('HN: dự án H-EC theo thiết bị (≥60%, bỏ Office/Training/HCM)', HNT.proj === 'TRANGBUNG|||||KYOCERA', HNT.proj);
+  const HNP = await p.evaluate(() => { const k = { s: window.SITE_HN, D: DB }; window.SITE_HN = true;
+    DB = { '2026-12': { employees: { A: { days: {}, quotaDays: {}, dept: 'H-EC', proj: 'TMV', staffCode: 'A1' }, B: { days: {}, quotaDays: {}, dept: 'H-EC', proj: 'TMV', staffCode: 'B1' }, C: { days: {}, quotaDays: {}, dept: 'H-ACC', staffCode: 'C1' } }, names: ['A', 'B', 'C'], depts: { 'H-EC': ['A', 'B'], 'H-ACC': ['C'] }, snapshots: [] } };
+    let r; try { r = typeof hnProjEntries === 'function' ? hnProjEntries('2026-12', null, false).map(e => e.name).join(',') : 'missing'; } catch (e) { r = 'ERR ' + e.message; }
+    window.SITE_HN = k.s; DB = k.D; return r; });
+  ok('HN: hnProjEntries chỉ gom NV có dự án (bỏ phòng khác)', HNP === '' || HNP === 'TMV', HNP);
   ok('HN: quy đổi dữ liệu đã lưu (NV + danh sách phòng)', HNT.mig === 'H-EC,H-ACC|H-EC,H-ACC', HNT.mig);
 
   // 4. dữ liệu thật

@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.178';
+const APP_VERSION = '2026.179';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -2188,12 +2188,28 @@ function renderDashOverBarChart(totals) {
 
 // Biểu đồ cột ngang: Tổng OT theo TỪNG DỰ ÁN (HCM-EC) — chỉ hiện ở tab Theo tháng. Dùng lại
 // `totals` đã tính sẵn cho Dashboard (không tính lại), chỉ nhóm theo dự án qua PROJECTS_DB.
+// Hà Nội: OT theo dự án = nhóm NV H-EC theo t.proj (tên thiết bị check in/out, chỉ có sau khi upload file chấm công mới).
+function hnProjEntries(mks, pIdx, useDelta) {
+  const sum = {};
+  [].concat(mks).forEach(mk => { if (!DB[mk]) return;
+    const ps = buildPeriods(mk), idx = pIdx === undefined ? (ps.length ? ps.length - 1 : null) : pIdx;
+    getTotals(mk, '__all__', idx).forEach(t => { if (t.proj) sum[t.proj] = (sum[t.proj] || 0) + (useDelta ? (t.deltaTotal || 0) : t.total); });
+  });
+  return Object.entries(sum).map(([name, v]) => ({ name, value: Math.round(v * 60) / 60 })).filter(e => e.value > 0).sort((a, b) => b.value - a.value);
+}
 function renderDashProjectBarChart(totals) {
   const card = document.getElementById('dashProjectBarCard');
   const emptyEl = document.getElementById('dashProjectBarEmpty');
   const canvasEl = document.getElementById('cDashProjectBar');
   if (!card) return;
 
+  if (window.SITE_HN && dashTab === 'month') {
+    const he = hnProjEntries(activeMK, undefined, false);
+    card.style.display = 'block'; killChart('cDashProjectBar');
+    const ds = card.querySelector('.card-title + div'); if (ds) ds.textContent = 'Tổng OT của từng dự án H-EC trong kỳ đang xem (tên dự án lấy từ thiết bị check in/out, ≥60% lượt quẹt).';
+    renderGenericProjectBarChart(CH, killChart, 'cDashProjectBar', canvasEl, emptyEl, he, 'h', '#2D6CDF');
+    return;
+  }
   if (dashTab !== 'month' || !PROJECTS_DB) {
     card.style.display = 'none';
     killChart('cDashProjectBar');
@@ -2887,9 +2903,9 @@ function renderDept() {
   document.getElementById('deptTBody').innerHTML = deptRows;
 
   // Chart mới: OT theo dự án (HCM-EC) — đúng theo kỳ đang xem (tuần/tháng)
-  if (allDepts.includes('HCM-EC')) {
+  if (window.SITE_HN ? allDepts.includes('H-EC') : allDepts.includes('HCM-EC')) {
     const useDeltaChart = deptTab === 'week';
-    const projEntriesD = projectsInGroup('HCM-EC').sort().map(proj => {
+    const projEntriesD = window.SITE_HN ? hnProjEntries(mk, pIdx, useDeltaChart) : projectsInGroup('HCM-EC').sort().map(proj => {
       const s = getProjectOTForPeriod('HCM-EC', proj, mk, pIdx, useDeltaChart);
       return { name: projShort(proj), value: s.total, tip: unassignedTip('HCM-EC', proj, mk, pIdx, useDeltaChart) };
     }).filter(e => e.value > 0);
@@ -3080,18 +3096,18 @@ function renderCompareWeek() {
     : '<tr><td colspan="10" style="text-align:center;padding:20px;color:var(--text2)">Không có dữ liệu.</td></tr>';
 
   // Chart mới: OT theo dự án (HCM-EC) — tuần đang chọn (tuần cuối cùng trong bảng, mới nhất)
-  if (allDepts.includes('HCM-EC') && periods.length) {
+  if ((window.SITE_HN ? allDepts.includes('H-EC') : allDepts.includes('HCM-EC')) && periods.length) {
     const lastPeriodIdx = periods.length - 1;
     const lblW = document.getElementById('cmpProjWeekLabel');
     if (lblW) lblW.textContent = periods[lastPeriodIdx]?.label || '';
-    const projEntriesW = projectsInGroup('HCM-EC').sort().map(proj => {
+    const projEntriesW = window.SITE_HN ? hnProjEntries(activeMK, lastPeriodIdx, true) : projectsInGroup('HCM-EC').sort().map(proj => {
       const s = getProjectOTForPeriod('HCM-EC', proj, activeMK, lastPeriodIdx, true);
       return { name: projShort(proj), value: s.total, tip: unassignedTip('HCM-EC', proj, activeMK, lastPeriodIdx, true) };
     }).filter(e => e.value > 0);
     renderGenericProjectBarChart(CH, killChart, 'cCmpProjWeek',
       document.getElementById('cCmpProjWeek'), document.getElementById('cCmpProjWeekEmpty'),
       projEntriesW, 'h', '#6B4FA0');
-    const projRowsW = projectsInGroup('HCM-EC').sort().map(proj => {
+    const projRowsW = window.SITE_HN ? [] : projectsInGroup('HCM-EC').sort().map(proj => {
       const s = getProjectOTForPeriod('HCM-EC', proj, activeMK, lastPeriodIdx, true);
       return { name: (/^HCM[\s-]+RED[\s-]*DRAGON$/i.test(proj) ? projShort(proj) : proj), display: fmtH(s.total), nv: s.nvCount };
     });
@@ -3273,7 +3289,7 @@ function renderCompareMonth() {
   if (cmpSelMk && DB[cmpSelMk]) {
     const periodsM2 = buildPeriods(cmpSelMk);
     const pIdxM2 = periodsM2.length ? periodsM2.length - 1 : null;
-    const projEntriesM = projectsInGroup('HCM-EC').sort().map(proj => {
+    const projEntriesM = window.SITE_HN ? hnProjEntries(cmpSelMk, pIdxM2, false) : projectsInGroup('HCM-EC').sort().map(proj => {
       const s = getProjectOTForPeriod('HCM-EC', proj, cmpSelMk, pIdxM2, false);
       return { name: projShort(proj), value: s.total };
     }).filter(e => e.value > 0);
@@ -3491,7 +3507,7 @@ function renderCompareQuarter() {
   if (lblQ2) lblQ2.textContent = lastQk ? fmtQK(lastQk) : '';
   if (lastQk) {
     const mksLastQ = keys.filter(mk => quarterKeyOf(mk) === lastQk);
-    const projEntriesQ = projectsInGroup('HCM-EC').sort().map(proj => {
+    const projEntriesQ = window.SITE_HN ? hnProjEntries(mksLastQ, undefined, false) : projectsInGroup('HCM-EC').sort().map(proj => {
       let sum = 0;
       mksLastQ.forEach(mk => {
         const periodsQ2 = buildPeriods(mk);

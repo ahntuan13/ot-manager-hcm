@@ -36,10 +36,16 @@
       // Hà Nội: phòng ban lấy từ file chấm công, không có dự án / PM → ẩn các khối theo dự án (HCM-EC) và PM
       const hide = () => {
         document.querySelectorAll('#pg-dash .card-title, #pg-dept .card-title, #pg-compare .card-title, #pg-late .card-title, #pg-employees .card-title').forEach(el => {
-          if (/HCM-EC|dự án|Project/i.test(el.textContent)) { const c = el.closest('.card'); if (c) c.style.display = 'none'; }
+          const c = el.closest('.card');
+          // 5 biểu đồ OT theo dự án (H-EC, tên dự án lấy từ thiết bị check in/out) được giữ lại; các khối dự án/PM khác vẫn ẩn
+          if (c && c.querySelector('#cDashProjectBar,#cDeptProj,#cCmpProjWeek,#cCmpProjMonth,#cCmpProjQtr')) {
+            if (/HCM-EC|S-PROJECT/.test(el.innerHTML)) el.innerHTML = el.innerHTML.replace(/HCM-EC|S-PROJECT/g, 'H-EC');
+            return;
+          }
+          if (/HCM-EC|dự án|Project/i.test(el.textContent) && c) c.style.display = 'none';
         });
         document.querySelectorAll('#pg-formula .card-title').forEach(el => { if (/WLB|PU Delivery|Tiến độ|Nhân lực|Tuyển dụng/.test(el.textContent)) { const c = el.closest('.card'); if (c) c.style.display = 'none'; } });
-        ['dashProjectBarCard', 'dashPmCard'].forEach(id => { const e = document.getElementById(id); if (e) e.style.setProperty('display', 'none', 'important'); });
+        ['dashPmCard'].forEach(id => { const e = document.getElementById(id); if (e) e.style.setProperty('display', 'none', 'important'); });
       };
       let q = 0; hide(); new MutationObserver(() => { if (q) return; q = setTimeout(() => { q = 0; hide(); }, 200); }).observe(document.body, { childList: true, subtree: true });
     });
