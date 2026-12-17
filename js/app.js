@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.177';
+const APP_VERSION = '2026.178';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -404,6 +404,7 @@ Chart.register({
 // ============================================================
 //  CONFIG & STATE
 // ============================================================
+const BIG_DEPT = window.SITE_HN ? 'H-EC' : 'HCM-EC';   // phòng có OT rất lớn → biểu đồ riêng / trục riêng (HCM: S-PROJECT, HN: H-EC)
 const DEPT_COLORS = ['#2D6CDF','#17a673','#7B5EA7','#e0455a','#0e9bb8','#f59e0b','#6B7DB3','#d6559b'];
 
 // Lightweight plugin: draws "Xh" or "X%" on bars (vertical or horizontal).
@@ -1306,7 +1307,7 @@ function getTotals(mk, deptFilter = '__all__', pIdx = null) {
       // OT / Night PHÁT SINH RIÊNG trong đúng cửa sổ tuần (không trừ luỹ kế).
       const deltaTotal = otSumRange(e, weekStartIso, weekEndIso);
       const deltaNightTotal = Math.round(sumIso(nightDays, weekStartIso, weekEndIso)*60)/60;
-      return { name: n, dept: e.dept, staffCode: e.staffCode || '', total: tot, nightTotal: nightTot, deltaTotal, deltaNightTotal };
+      return { name: n, dept: e.dept, proj: e.proj || '', staffCode: e.staffCode || '', total: tot, nightTotal: nightTot, deltaTotal, deltaNightTotal };
     });
 }
 
@@ -1616,9 +1617,38 @@ const NEW_DEPT_MAP = [
   [/quản lý dự án/i, 'HCM-EC'], [/thiết kế và dự toán/i, 'S-ED'], [/hành chính và nhân sự/i, 'S-AD'],
   [/cung ứng/i, 'S-PU'], [/kỹ thuật và chất lượng/i, 'S-QC'], [/phát triển dự án/i, 'S-PD'], [/an toàn,? sức khỏe/i, 'S-AZ']
 ];
+// Hà Nội: tên phòng dài trong file chấm công → mã ngắn (so khớp không phân biệt hoa thường / dấu)
+const HN_DEPT_MAP = [['ban dieu hanh', 'BOM'], ['an toan, suc khoe', 'H-AZ'], ['cung ung', 'H-PU'], ['hanh chinh va nhan su', 'H-AD&HR'], ['ky thuat va chat luong', 'H-QC'],
+  ['phat trien du an', 'H-PD'], ['quan ly hop dong', 'H-CC'], ['tai chinh va ke toan', 'H-ACC'], ['thiet ke va du toan', 'H-ED'], ['tong vu', 'H-GA'], ['quan ly du an', 'H-EC']];
+function hnDept(v) {
+  const t = String(v || '').trim().replace(/\s+/g, ' '), k = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').replace(/\s*,\s*/g, ', ').toLowerCase();
+  const m = HN_DEPT_MAP.find(([n]) => k.includes(n)); return m ? m[1] : t;   // tên lạ / đã là mã: giữ nguyên
+}
+// H-EC: dự án chiếm ≥60% lượt chấm ở thiết bị HN (bỏ Office / Training) → tên dự án ("HN TRANGBUNG" → "TRANGBUNG"); không rõ → '' (hiện H-EC)
+function hnProjOf(devs) {
+  let total = 0; const per = {};
+  Object.entries(devs || {}).forEach(([d, n]) => {
+    const k = d.replace(/\s+/g, ' ').trim(); if (!/^HN\b/i.test(k)) return;
+    total += n; if (/office|training/i.test(k)) return;
+    const pj = k.replace(/^HN\s+/i, ''); per[pj] = (per[pj] || 0) + n;
+  });
+  const best = Object.entries(per).sort((a, b) => b[1] - a[1])[0];
+  return best && total && best[1] / total >= 0.6 ? best[0] : '';
+}
+// Dữ liệu HN đã lưu với tên phòng dài → quy đổi sang mã (chỉ sửa trong bộ nhớ; lần lưu kế tiếp ghi lại)
+function hnNormDB() {
+  if (!window.SITE_HN) return;
+  [DB, LATE_DB].forEach(M => Object.keys(M || {}).forEach(mk => {
+    const m = M[mk]; if (!m) return;
+    Object.values(m.employees || {}).forEach(e => { const d = hnDept(e.dept); if (d !== e.dept) e.dept = d; });
+    if (m.depts && Object.keys(m.depts).some(k => hnDept(k) !== k)) {
+      const nd = {}; Object.keys(m.depts).forEach(k => { const d = hnDept(k); nd[d] = [...new Set([...(nd[d] || []), ...m.depts[k]])]; }); m.depts = nd;
+    }
+  }));
+}
 function mapNewDept(v) {
   const t = String(v || '').trim();
-  if (window.SITE_HN) return t || null;   // Hà Nội: mã phòng ban theo đúng file chấm công, không quy đổi
+  if (window.SITE_HN) return t ? hnDept(t) : null;
   if (/^(HCM-EC|S-EC|S-AD|S-ED|S-QC|S-PU|S-PD|S-AZ)$/.test(t)) return t;
   const m = NEW_DEPT_MAP.find(([re]) => re.test(t)); return m ? m[1] : null;
 }
@@ -1634,7 +1664,8 @@ function tryParseLongFormat(ws) {
   const hdr = aoa[h].map(c => String(c || '').toLowerCase());
   const col = re => hdr.findIndex(c => re.test(c));
   const cCode = col(/mã nhân viên/), cName = col(/họ và tên|họ tên/), cDept = col(/phòng ban/), cDate = col(/ngày làm việc/), cIn = col(/giờ vào/), cOut = col(/giờ ra/);
-  if (cName < 0 || cDate < 0 || cIn < 0 || cOut < 0) return false;   // cột Phòng ban có thể không có → lấy phòng ban từ danh sách Nhân viên HCM
+  if (cName < 0 || cDate < 0 || cIn < 0 || cOut < 0) return false;
+  hnNormDB();   // HN: bản đã lưu với tên phòng dài → quy đổi trước khi ghi tiếp   // cột Phòng ban có thể không có → lấy phòng ban từ danh sách Nhân viên HCM
   const cPos = col(/chức vụ/);
   try { if (typeof rosterSyncPlan === 'function') rosterSyncPlan(); } catch (e) {}   // NV trong Action Plan đã có trong danh sách trước khi đọc file
   const toIso = v => {
@@ -1667,7 +1698,7 @@ function tryParseLongFormat(ws) {
   const hanoiSkipped = new Set(), exclSkipped = new Set(), newEmp = {};
   const devTop = {};   // mã NV → đếm tên thiết bị (hiện trong hộp "NV mới")
   for (let r = h + 1; r < aoa.length; r++) { const row = aoa[r]; if (!row) continue; const c = String(row[cCode] || '').trim(); if (!c) continue; const d = cDevIn >= 0 ? String(row[cDevIn] || '').trim() : ''; if (d) { (devTop[c] = devTop[c] || {})[d] = ((devTop[c] || {})[d] || 0) + 1; } }
-  const devAll = {}; let fileMaxIso = '';   // mã NV → {tên thiết bị: số lần chấm} (cả check in + check out) — để gợi ý dự án theo thiết bị
+  const hnPj = {}, devAll = {}; let fileMaxIso = '';   // mã NV → {tên thiết bị: số lần chấm} (cả check in + check out) — để gợi ý dự án theo thiết bị
   for (let r = h + 1; r < aoa.length; r++) { const row = aoa[r]; if (!row) continue; const c = String(row[cCode] || '').trim(); if (!c) continue;
     [cDevIn, cDevOut].forEach(ci => { const d = ci >= 0 ? String(row[ci] || '').replace(/\s+/g, ' ').trim() : ''; if (d) { const o = (devAll[c] = devAll[c] || {}); o[d] = (o[d] || 0) + 1; } });
     const iso0 = toIso(row[cDate]); if (iso0 && iso0 > fileMaxIso) fileMaxIso = iso0; }
@@ -1729,6 +1760,7 @@ function tryParseLongFormat(ws) {
     ioPut(e, iso, inV, outV);
     if (w.night > 0) e.nightDays[iso] = w.night; else delete e.nightDays[iso];
     e.dept = dept;
+    if (window.SITE_HN) { const pj = dept === 'H-EC' && staffCode ? (hnPj[staffCode] = hnPj[staffCode] !== undefined ? hnPj[staffCode] : hnProjOf(devAll[staffCode])) : ''; if (pj) e.proj = pj; else delete e.proj; }
     if (!m.depts[dept]) m.depts[dept] = [];
     if (!m.depts[dept].includes(key)) m.depts[dept].push(key);
     months.add(mk);
@@ -1742,6 +1774,7 @@ function tryParseLongFormat(ws) {
       if (dow >= 1 && dow <= 5) { const lm = computeLateMinutes(inV); if (lm > 0) L.employees[key].days[iso] = lm; else delete L.employees[key].days[iso]; }
       else delete L.employees[key].days[iso];
       L.employees[key].dept = dept; if (staffCode) L.employees[key].code = staffCode;
+      if (window.SITE_HN) { const pj = hnPj[staffCode] || ''; if (pj) L.employees[key].proj = pj; else delete L.employees[key].proj; }
       if (!L.depts[dept]) L.depts[dept] = [];
       if (!L.depts[dept].includes(key)) L.depts[dept].push(key);
       lateMonths.add(mk);
@@ -2302,7 +2335,7 @@ function renderDashDeptLineChart() {
     const t = getTotals(activeMK, d, pi).map(x=>x.deltaTotal);
     return Math.round((t.length ? t.reduce((a,b)=>a+b,0) : 0)*100)/100;
   }));
-  const bigIdx = allDepts.indexOf('HCM-EC');
+  const bigIdx = allDepts.indexOf(BIG_DEPT);
   const others = allDepts.map((d,i)=>i).filter(i=>i!==bigIdx);
   const grid = 'rgba(128,128,128,0.12)';
   const lbl = { barValueLabels:{ on:true } };
@@ -2311,9 +2344,9 @@ function renderDashDeptLineChart() {
     label: `W${p.weekNum}` + (p.label ? ' · '+p.label : ''), data: idxs.map(i=>weekly[i][pi]),
     backgroundColor: WK[pi%WK.length], borderRadius:4, maxBarThickness:34 }));
   if (bigIdx >= 0) {
-    document.getElementById('dashDeptBigTitle').textContent = 'S-PROJECT (h)';
+    document.getElementById('dashDeptBigTitle').textContent = (window.SITE_HN ? 'H-EC' : 'S-PROJECT') + ' (h)';
     CH['cDashDeptLineBig'] = new Chart(document.getElementById('cDashDeptLineBig'), {
-      type:'bar', data:{ labels: wkLabels, datasets:[{ label:'S-PROJECT', data: weekly[bigIdx], backgroundColor: wkLabels.map((_,i)=>WK[i%WK.length]), borderRadius:5, maxBarThickness:46 }] },
+      type:'bar', data:{ labels: wkLabels, datasets:[{ label: window.SITE_HN ? 'H-EC' : 'S-PROJECT', data: weekly[bigIdx], backgroundColor: wkLabels.map((_,i)=>WK[i%WK.length]), borderRadius:5, maxBarThickness:46 }] },
       options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{callbacks:{ title:i=>periods[i[0].dataIndex]?.label||'', label:c=>` ${fmtH(c.raw)} (tuần này)` }}, ...lbl },
         scales:{ x:{grid:{display:false}}, y:{beginAtZero:true, grace:'12%', grid:{color:grid}, ticks:{font:{size:10}}} } }
     });
@@ -2542,7 +2575,7 @@ function renderDashTable(totals, periods) {
     const projInfo = t.staffCode ? findEmployeeProject(t.staffCode, document.getElementById('pg-employees')?.classList.contains('show') ? empMK : activeMK) : null;
     const projName = projInfo ? projShort(projInfo.proj) : '';
     const mvTxt = t.staffCode ? midCycleMoveText(t.staffCode, document.getElementById('pg-employees')?.classList.contains('show') ? empMK : activeMK) : '';
-    const deptDisplay = mvTxt ? `${projInfo ? projInfo.group : t.dept}: ${mvTxt}` : ((projInfo && !projInfo.proj.startsWith('__')) ? `${projInfo.group}/${projName}` : (projInfo ? projInfo.group : t.dept));
+    const deptDisplay = mvTxt ? `${projInfo ? projInfo.group : t.dept}: ${mvTxt}` : ((projInfo && !projInfo.proj.startsWith('__')) ? `${projInfo.group}/${projName}` : (projInfo ? projInfo.group : (t.proj || t.dept)));
     // Tích hợp Chi tiết OT theo ngày NGAY TẠI ĐÂY — bấm tên NV để mở/đóng, thay vì phải xem 1 danh
     // sách tách riêng ở dưới trang. Dùng đúng tháng đang xem của trang hiện tại (Danh sách NV OT
     // dùng empMK, Dashboard dùng activeMK) — tự nhận diện qua trang nào đang hiển thị.
@@ -3132,7 +3165,7 @@ function renderCompareMonth() {
 
   // Line theo phòng ban: dùng 0 thay null để tránh Chart.js vẽ trống khi spanGaps + layout 0px
   const deptDatasets = allDepts.map((d,i) => {
-    const isBig = d === 'HCM-EC';
+    const isBig = d === BIG_DEPT;
     const data = keys.map(mk => {
       const nvs  = DB[mk].depts?.[d] || [];
       const tots = nvs.map(n => (DB[mk].employees[n] ? totalOf(DB[mk].employees[n]) : 0));
@@ -3157,7 +3190,7 @@ function renderCompareMonth() {
       scales:{x:{grid:{display:false},ticks:{font:{size:10}}},
               yBig:{grid:{color:'rgba(128,128,128,0.12)'},ticks:{font:{size:10}}, position:'left', min:0,
                  max: Math.max(10, ...bigVals, 0) * 1.15,
-                 title:{display:true, text:'HCM-EC (h)', font:{size:10},
+                 title:{display:true, text:BIG_DEPT + ' (h)', font:{size:10},
                    color: DEPT_COLORS[allDepts.indexOf('HCM-EC')%DEPT_COLORS.length] || '#2D6CDF'}},
               ySmall:{type:'logarithmic', grid:{display:false}, position:'right', min:1,
                  max: Math.ceil(Math.max(10, ...smallVals, 0) * 1.2),
@@ -3340,7 +3373,7 @@ function renderCompareQuarter() {
 
   killChart('cQtrDept');
   const qtrDeptDatasets = allDepts.map((d,i) => {
-    const isBig = d === 'HCM-EC';
+    const isBig = d === BIG_DEPT;
     return {
       label: d,
       data: qKeys.map(qk => {
@@ -3368,7 +3401,7 @@ function renderCompareQuarter() {
       scales:{x:{grid:{display:false},ticks:{font:{size:10}}},
               yBig:{grid:{color:'rgba(128,128,128,0.12)'},ticks:{font:{size:10}}, position:'left', min:0,
                  max: Math.max(10, ...qtrBigVals, 0) * 1.15,
-                 title:{display:true, text:'HCM-EC (h)', font:{size:10},
+                 title:{display:true, text:BIG_DEPT + ' (h)', font:{size:10},
                    color: DEPT_COLORS[allDepts.indexOf('HCM-EC')%DEPT_COLORS.length] || '#2D6CDF'}},
               ySmall:{type:'logarithmic', grid:{display:false}, position:'right', min:1,
                  max: Math.ceil(Math.max(10, ...qtrSmallVals, 0) * 1.2),
@@ -3656,7 +3689,7 @@ function buildReportHtml(mode) {
     <div style="font-size:12px;font-weight:700;color:#444;margin-bottom:2px">Top ${Math.min(10,top15.length)} nhân viên theo tổng OT</div>
     ${buildSvgBarChart(top15.slice(0,10).map(t=>({name:t.name, value:t.total})), {color:'#2D6CDF'})}
     <table><thead><tr><th>#</th><th>Nhân viên</th><th>Phòng ban</th><th>Tổng OT</th><th>Trạng thái</th></tr></thead>
-    <tbody>${top15.map((t,i)=>`<tr><td class="num">${i+1}</td><td>${t.name}</td><td>${t.dept||'—'}</td><td class="num">${fmtH(t.total)}</td><td>${t.total>70?'<span class="badge bd">Vượt mức</span>':t.total>45?'<span class="badge bd" style="background:#FDF1DE;color:#B8790C">Vượt mức 45</span>':'<span class="badge bo">Bình thường</span>'}</td></tr>`).join('')}</tbody></table>
+    <tbody>${top15.map((t,i)=>`<tr><td class="num">${i+1}</td><td>${t.name}</td><td>${t.proj||t.dept||'—'}</td><td class="num">${fmtH(t.total)}</td><td>${t.total>70?'<span class="badge bd">Vượt mức</span>':t.total>45?'<span class="badge bd" style="background:#FDF1DE;color:#B8790C">Vượt mức 45</span>':'<span class="badge bo">Bình thường</span>'}</td></tr>`).join('')}</tbody></table>
     <div style="font-size:11px;color:#999;margin-top:4px">Hiển thị top ${top15.length}/${totals.length} nhân viên theo tổng OT.</div>
     `}
   </div>
@@ -3800,7 +3833,7 @@ function exportEmployeeOtExcel() {
   const aoa = [['Staff Code', 'Nhân viên', 'Phòng ban', 'Dự án', 'OT bình thường (h)', 'OT sau 22h (h)', 'Tổng OT (h)', '% KPI 45h', '% Chi trả 70h', 'Trạng thái']];
   rows.forEach(t => {
     const night = Math.min(t.nightTotal || 0, t.total), pj = t.staffCode ? findEmployeeProject(t.staffCode, mk) : null;
-    aoa.push([t.staffCode || '', t.name, t.dept || '', pj && !pj.proj.startsWith('__') ? pj.proj : '', Math.round((t.total - night) * 10) / 10, night, t.total, Math.round(t.total / 45 * 100) + '%', Math.round(t.total / 70 * 100) + '%', label[stOf(t.total)] || '']);
+    aoa.push([t.staffCode || '', t.name, t.dept || '', pj && !pj.proj.startsWith('__') ? pj.proj : (t.proj || ''), Math.round((t.total - night) * 10) / 10, night, t.total, Math.round(t.total / 45 * 100) + '%', Math.round(t.total / 70 * 100) + '%', label[stOf(t.total)] || '']);
   });
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'DS NV OT');
   XLSX.writeFile(wb, `DS_NV_OT_${mk}.xlsx`);
@@ -4395,6 +4428,7 @@ async function syncLoad() {
       const isNewFormat = parsed && typeof parsed === 'object' && (parsed.ot || parsed.late || parsed.off || parsed.projects);
       DB = isNewFormat ? (parsed.ot || {}) : (parsed && typeof parsed === 'object' ? parsed : {});
       LATE_DB = isNewFormat ? (parsed.late || {}) : {};
+      hnNormDB();
       OFF_DB = isNewFormat ? (parsed.off || {}) : {};
       // Chỉ ghi đè PROJECTS_DB nếu Sheet THỰC SỰ có dữ liệu dự án — tránh trường hợp Sheet cũ
       // chưa từng lưu projects (payload cũ) làm mất sạch dữ liệu Action Plan đang có trên máy này.
@@ -6787,7 +6821,7 @@ function getLateTotals(mk, deptFilter, dateRange) {
         const timeLabel = `${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;
         return { iso, label: `${da}/${mo}`, min: lateMin, time: timeLabel };
       });
-      return { name:n, dept:e.dept, code:e.code||'', totalMin, count, t1Count, t1Min, t2Count, t2Min, midCount, midMin, needsNote, lateDates };
+      return { name:n, dept:e.dept, proj:e.proj||'', code:e.code||'', totalMin, count, t1Count, t1Min, t2Count, t2Min, midCount, midMin, needsNote, lateDates };
     });
 }
 
@@ -6856,7 +6890,7 @@ function renderLateGridTable(theadId, tbodyId, empList) {
     return `<tr>
       <td style="font-family:var(--font-mono);${flagged?'color:#C0392B;font-weight:700':''}">${t.code||'—'}</td>
       <td style="${flagged?'font-weight:700;color:#C0392B':'font-weight:500'}">${t.name}${flagged ? ' <span class="late-dot" title="Cần xin phép quản lý / evident"></span>' : ''}</td>
-      <td style="color:var(--text2)">${t.dept}</td>
+      <td style="color:var(--text2)">${t.proj||t.dept}</td>
       ${cells}
       <td style="font-family:var(--font-mono);text-align:center;${t.count>0?'color:#B5731E;font-weight:600':''}">${t.count}</td>
       <td style="font-family:var(--font-mono);text-align:center;font-weight:600;${flagged?'color:#C0392B':t.totalMin>0?'color:#B5731E':''}">${t.totalMin}p</td>
@@ -6897,7 +6931,7 @@ function buildLateGridTableHTML(empList) {
     return `<tr>
       <td style="font-family:var(--font-mono);${flagged?'color:#C0392B;font-weight:700':''}">${t.code||'—'}</td>
       <td style="${flagged?'font-weight:700;color:#C0392B':'font-weight:500'}">${t.name}${flagged ? ' <span class="late-dot" title="Cần xin phép quản lý / evident"></span>' : ''}</td>
-      <td style="color:var(--text2)">${t.dept}</td>
+      <td style="color:var(--text2)">${t.proj||t.dept}</td>
       ${cells}
       <td style="font-family:var(--font-mono);text-align:center;${t.count>0?'color:#B5731E;font-weight:600':''}">${t.count}</td>
       <td style="font-family:var(--font-mono);text-align:center;font-weight:600;${flagged?'color:#C0392B':t.totalMin>0?'color:#B5731E':''}">${t.totalMin}p</td>
@@ -7325,7 +7359,7 @@ function init() {
     const ok   = loadDB();
     const keys = Object.keys(DB).sort();
     if (keys.length) { activeMK = keys[keys.length-1]; activePeriod = null; }
-    loadLateDB();
+    loadLateDB(); hnNormDB();
     const lm = Object.keys(LATE_DB).sort();
     if (lm.length) activeLateMK = lm[lm.length-1];
     loadOffDB();

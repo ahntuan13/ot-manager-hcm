@@ -109,6 +109,19 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
   ok('PU tạo PM mới: lưu PM nhóm PB, không tính OT', PUT.newPm === '{"team":["PB"],"projs":[]}|excl', PUT.newPm);
   ok('PU gán PM không lỗi JS', errs.length === 0, errs.join(' | '));
 
+  // 3c. Hà Nội: quy đổi tên phòng, dự án H-EC theo thiết bị, quy đổi dữ liệu cũ
+  const HNT = await p.evaluate(() => {
+    const r = {}, keep = { s: window.SITE_HN, D: DB, L: LATE_DB }; window.SITE_HN = true;
+    r.map = ['Ban Điều Hành', 'Phòng An toàn, Sức Khỏe Và Môi Trường', 'Phòng Cung Ứng', 'Phòng Hành Chính Và Nhân Sự', 'Phòng Kỹ Thuật Và Chất Lượng', 'Phòng Phát Triển Dự Án', 'Phòng Quản Lý Hợp Đồng', 'Phòng Tài Chính Và Kế Toán', 'Phòng Thiết Kế Và Dự Toán', 'Phòng Tổng Vụ', 'Phòng Quản Lý Dự Án', 'phong  quan ly du an', 'Phòng Lạ', 'H-EC'].map(hnDept).join('|');
+    r.proj = [hnProjOf({ 'HN TRANGBUNG': 7, 'HN Office 1': 3 }), hnProjOf({ 'HN TRANGBUNG': 5, 'HN Office 1': 5 }), hnProjOf({ 'HN Office 1': 9 }), hnProjOf({ 'HCM MURATA DANANG': 9 }), hnProjOf({ 'HN LITE ON': 4, 'HN TECHNO': 3, 'HN Training Room': 1 }), hnProjOf({ 'HN KYOCERA': 6, 'HCM OFFICE 1': 1 })].join('|');
+    DB = { '2026-11': { employees: { A: { days: {}, quotaDays: {}, dept: 'Phòng Quản Lý Dự Án' }, B: { days: {}, quotaDays: {}, dept: 'Phòng Tài Chính Và Kế Toán' } }, names: ['A', 'B'], depts: { 'Phòng Quản Lý Dự Án': ['A'], 'Phòng Tài Chính Và Kế Toán': ['B'] }, snapshots: [] } };
+    LATE_DB = {}; hnNormDB(); r.mig = DB['2026-11'].employees.A.dept + ',' + DB['2026-11'].employees.B.dept + '|' + Object.keys(DB['2026-11'].depts).join(',');
+    r.big = BIG_DEPT; window.SITE_HN = keep.s; DB = keep.D; LATE_DB = keep.L; return r;
+  });
+  ok('HN: 11 tên phòng → mã (không phân biệt hoa/dấu, tên lạ giữ nguyên)', HNT.map === 'BOM|H-AZ|H-PU|H-AD&HR|H-QC|H-PD|H-CC|H-ACC|H-ED|H-GA|H-EC|H-EC|Phòng Lạ|H-EC', HNT.map);
+  ok('HN: dự án H-EC theo thiết bị (≥60%, bỏ Office/Training/HCM)', HNT.proj === 'TRANGBUNG|||||KYOCERA', HNT.proj);
+  ok('HN: quy đổi dữ liệu đã lưu (NV + danh sách phòng)', HNT.mig === 'H-EC,H-ACC|H-EC,H-ACC', HNT.mig);
+
   // 4. dữ liệu thật
   let audit = null;
   if (BACKUP && fs.existsSync(BACKUP)) {

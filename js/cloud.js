@@ -278,7 +278,7 @@
       try {
         resetLocal(snap.docs.some(d => d.id === 'wlb'));   // (miền Hà Nội trống vẫn bắt đầu bình thường)
         snap.docs.forEach(d => applyDoc(d.id, d.data()));
-        ensureShape();
+        ensureShape(); if (typeof hnNormDB === 'function') hnNormDB();
       } finally { applying = false; }
       try { if (typeof rosterPurgeSensitive === 'function') rosterPurgeSensitive(); } catch (e) {}   // email / tên thiết bị chấm công không còn được lưu → dọn bản cũ
       ready = true; cloudEmpty = false; removeBanner(); setTimeout(backupReminder, 2500); setTimeout(() => { try { if (typeof progBoot === 'function') progBoot(); } catch (e) {} }, 300);
@@ -300,7 +300,7 @@
         }
         applyDoc(id, data); changed = true;
       });
-      ensureShape();
+      ensureShape(); if (typeof hnNormDB === 'function') hnNormDB();
     } finally { applying = false; }
     if (changed) { try { if (typeof rosterPurgeSensitive === 'function') rosterPurgeSensitive(); } catch (e) {} persistLocal(); rerender(); setStatus('ok', 'Cập nhật · ' + hhmm()); }
     if (needPush) window.cloudPush();
