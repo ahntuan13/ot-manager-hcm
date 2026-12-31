@@ -133,7 +133,8 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
 
   // 3d. upload kỳ sang năm mới: mọi trang phải nhảy sang kỳ vừa upload, không giữ kỳ / năm cũ
   const UP = await p.evaluate(() => {
-    const keep = { D: DB, L: LATE_DB, E: EMP_DB, a: activeMK };
+    const keep = { D: DB, L: LATE_DB, E: EMP_DB, a: activeMK, k: LOCK_BEFORE_MK };
+    LOCK_BEFORE_MK = '2000-01';   // phần này thử chuyển năm 2026 → 2027 nên tạm bỏ khoá
     DB = {}; LATE_DB = {}; EMP_DB = { S1: { code: 'S1', name: 'NV Mot', dept: 'S-ED', status: 'ot' } };
     const up = (from, to, code) => {
       const rows = [['Mã nhân viên', 'Họ và tên', 'Ngày làm việc', 'Giờ vào', 'Giờ ra']];
@@ -167,9 +168,19 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
     r.defHN = other();
     window.SITE_HN = site; DB = {}; LATE_DB = {}; up('2026-11-16', '2026-12-15', 'S1'); up('2026-12-16', '2027-01-15', 'S1');
     r.defHCM = other();
-    up('2027-01-16', '2027-01-20', 'LA1'); r.none = Object.keys(DB).join() + '|' + /Chưa có dữ liệu OT/.test(document.getElementById('toast').textContent);
-    DB = keep.D; LATE_DB = keep.L; EMP_DB = keep.E; activeMK = keep.a; return r;
+    up('2027-01-16', '2027-01-20', 'LA1'); r.rng = /Ngày trong file: 16\/01\/2027 → 20\/01\/2027/.test(document.getElementById('upLog').textContent);
+    r.none = Object.keys(DB).join() + '|' + /Chưa có dữ liệu OT/.test(document.getElementById('toast').textContent);
+    // khoá năm 2026: upload kỳ 2026 bị bỏ qua, kỳ 2027 vẫn vào; không xoá được tháng 2026
+    LOCK_BEFORE_MK = '2027-01'; DB = {}; LATE_DB = {};
+    up('2026-12-10', '2026-12-20', 'S1');
+    r.lock = Object.keys(DB).join() + '|' + /Bỏ qua 6 dòng trước 16\/12\/2026/.test(document.getElementById('upLog').textContent);
+    up('2026-12-01', '2026-12-05', 'S1');
+    r.lock += '|' + /năm cũ đã khoá/.test(document.getElementById('toast').textContent);
+    DB['2026-12'] = { employees: {}, names: [], depts: {}, snapshots: [] }; const cf = window.confirm; window.confirm = () => true; window.requireAdmin = window.requireAdmin || (() => true);
+    deleteMonth('2026-12'); r.lock += '|' + Object.keys(DB).sort().join(); window.confirm = cf;
+    LOCK_BEFORE_MK = keep.k; DB = keep.D; LATE_DB = keep.L; EMP_DB = keep.E; activeMK = keep.a; return r;
   });
+  ok('khoá 2026: chỉ nhận ngày từ 16/12, chặn xoá tháng 2026', UP.lock === '2027-01|true|true|2026-12,2027-01', UP.lock);
   ok('upload T12/2026: các trang ở kỳ 2026-12', UP.old === '2026-12,2026-12,2026-12,2026-12,2026-12,M:2026-12,2026,2026', UP.old);
   ok('upload T1/2027: các trang nhảy sang 2027-01', UP.now === '2027-01,2027-01,2027-01,2027-01,2027-01,M:2027-01,2027,2027', UP.now);
   const all5 = m => Array(5).fill(m).join() + '|' + m + '|' + m;
@@ -180,6 +191,7 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
   ok('HCM: có January 2027 thì ai mở app cũng mặc định 2027', UP.defHCM === UP.old + '|' + UP.now + '|2027', UP.defHCM);
   // (HN không có trang Action Plan → ô kỳ của trang đó trống)
   ok('HN: có January 2027 thì ai mở app cũng mặc định 2027', UP.defHN === '2026-12,2026-12,2026-12,2026-12,,M:2026-12,2026,2026|2027-01,2027-01,2027-01,2027-01,,M:2027-01,2027,2027|2027', UP.defHN);
+  ok('thông báo upload ghi khoảng ngày trong file', UP.rng === true, UP.rng);
   ok('upload toàn NV lạ: không báo "thành công"', UP.none === '2026-12,2027-01|true', UP.none);
 
   // 4. dữ liệu thật

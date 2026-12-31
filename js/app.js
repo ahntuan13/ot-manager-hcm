@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.183';
+const APP_VERSION = '2026.185';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -1472,6 +1472,13 @@ function parseDDMMYYYY(s) {
   return new Date(`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`);
 }
 
+// ── KHOÁ NĂM CŨ: năm 2026 đã chốt → chỉ xem. Upload bỏ qua mọi ngày thuộc kỳ trước LOCK_BEFORE_MK (kỳ 01/2027 bắt đầu 16/12/2026); không xoá được tháng đã khoá.
+// Sang năm mới (vd chốt 2027) chỉ cần đổi số này thành '2028-01'.
+let LOCK_BEFORE_MK = '2027-01';
+const mkLocked = mk => !!mk && mk < LOCK_BEFORE_MK;
+const isoLocked = iso => mkLocked(companyMonthKeyOf(new Date(iso + 'T00:00:00')));
+const lockedFromLabel = () => fmtIsoVN(isoDate(cycleStartOf(LOCK_BEFORE_MK)));
+
 // Detect & parse the "Bảng theo dõi chấm công" checkin-out timesheet format.
 // Returns true if handled, false if format not recognized.
 function tryParseCheckinOutFormat(ws) {
@@ -1509,6 +1516,8 @@ function tryParseCheckinOutFormat(ws) {
     dayCols.push({ inCol:c, outCol:c+1, iso:isoDate(d), monthKey:companyMonthKeyOf(d) });
   }
   if (!dayCols.length) return false;
+  const lockedCols = dayCols.filter(dc => mkLocked(dc.monthKey)).length;
+  for (let i = dayCols.length - 1; i >= 0; i--) if (mkLocked(dayCols[i].monthKey)) dayCols.splice(i, 1);
 
   let cnt = 0;
   const months = new Set();
@@ -1582,7 +1591,7 @@ function tryParseCheckinOutFormat(ws) {
     });
   }
 
-  if (!months.size) return false;
+  if (!months.size) return lockedCols ? { ok:true, cnt:0, months, lateMonths, locked: lockedCols } : false;
 
   // Record a snapshot marker = the latest date covered by this upload, per month
   months.forEach(mk => {
@@ -1594,7 +1603,7 @@ function tryParseCheckinOutFormat(ws) {
     }
   });
 
-  return { ok:true, cnt, months, lateMonths };
+  return { ok:true, cnt, months, lateMonths, locked: lockedCols };
 }
 
 // ============================================================
@@ -1615,7 +1624,7 @@ function tryParseSimpleFormat(ws) {
   const rows = XLSX.utils.sheet_to_json(ws);
   let cnt = 0;
   const months = new Set();
-  const monthMaxIso = {};
+  const monthMaxIso = {}; let locked = 0;
   rows.forEach(row => {
     const vals = Object.values(row);
     const name = row['Tên NV'] || row['Ho ten'] || row['Name'] || vals[0];
@@ -1625,6 +1634,7 @@ function tryParseSimpleFormat(ws) {
     const sc   = String(row['Staff Code'] || row['StaffCode'] || row['Mã NV'] || row['Mã nhân viên'] || row['Ma nhan vien'] || row['MSNV'] || '').trim();
     if (!name || !date) return;
     const mk = companyMonthKeyOf(date); if (!mk) return;
+    if (mkLocked(mk)) { locked++; return; }
     const iso = isoDateOf(date); if (!iso) return;
     if (!DB[mk]) DB[mk] = { employees:{}, names:[], depts:{}, snapshots:[] };
     if (!DB[mk].employees[name]) {
@@ -1639,7 +1649,7 @@ function tryParseSimpleFormat(ws) {
     cnt++; months.add(mk);
     if (!monthMaxIso[mk] || iso > monthMaxIso[mk]) monthMaxIso[mk] = iso;
   });
-  if (!cnt) return false;
+  if (!cnt) return locked ? { ok:true, cnt:0, months, lateMonths: new Set(), locked } : false;
   months.forEach(mk => {
     if (!DB[mk].snapshots) DB[mk].snapshots = [];
     const maxIso = monthMaxIso[mk];
@@ -1648,7 +1658,7 @@ function tryParseSimpleFormat(ws) {
       DB[mk].snapshots.sort();
     }
   });
-  return { ok:true, cnt, months, lateMonths: new Set() };
+  return { ok:true, cnt, months, lateMonths: new Set(), locked };
 }
 
 
@@ -1741,17 +1751,18 @@ function tryParseLongFormat(ws) {
   const hanoiSkipped = new Set(), exclSkipped = new Set(), newEmp = {};
   const devTop = {};   // mã NV → đếm tên thiết bị (hiện trong hộp "NV mới")
   for (let r = h + 1; r < aoa.length; r++) { const row = aoa[r]; if (!row) continue; const c = String(row[cCode] || '').trim(); if (!c) continue; const d = cDevIn >= 0 ? String(row[cDevIn] || '').trim() : ''; if (d) { (devTop[c] = devTop[c] || {})[d] = ((devTop[c] || {})[d] || 0) + 1; } }
-  const hnPj = {}, devAll = {}; let fileMaxIso = '';   // mã NV → {tên thiết bị: số lần chấm} (cả check in + check out) — để gợi ý dự án theo thiết bị
+  const hnPj = {}, devAll = {}; let fileMaxIso = '', fileMinIso = '';   // mã NV → {tên thiết bị: số lần chấm} (cả check in + check out) — để gợi ý dự án theo thiết bị
   for (let r = h + 1; r < aoa.length; r++) { const row = aoa[r]; if (!row) continue; const c = String(row[cCode] || '').trim(); if (!c) continue;
     [cDevIn, cDevOut].forEach(ci => { const d = ci >= 0 ? String(row[ci] || '').replace(/\s+/g, ' ').trim() : ''; if (d) { const o = (devAll[c] = devAll[c] || {}); o[d] = (o[d] || 0) + 1; } });
-    const iso0 = toIso(row[cDate]); if (iso0 && iso0 > fileMaxIso) fileMaxIso = iso0; }
+    const iso0 = toIso(row[cDate]); if (iso0 && iso0 > fileMaxIso) fileMaxIso = iso0; if (iso0 && (!fileMinIso || iso0 < fileMinIso)) fileMinIso = iso0; }
   const keyOf = {}, codeOfKey = {}; // mã NV → khoá tên trong DB (tránh gộp nhầm 2 người trùng họ tên)
-  let cnt = 0; const months = new Set(), lateMonths = new Set(), monthMaxIso = {}, skipped = new Set();
+  let cnt = 0, locked = 0; const months = new Set(), lateMonths = new Set(), monthMaxIso = {}, skipped = new Set();
   const rosterOn = !window.SITE_HN && (typeof rosterList === 'function') && rosterList().length > 0;   // đã có danh sách NV HCM → CHỈ tính OT cho người trong danh sách
   for (let r = h + 1; r < aoa.length; r++) {
     const row = aoa[r]; if (!row) continue;
     const name = String(row[cName] || '').trim(); const iso = toIso(row[cDate]);
     if (!name || !iso) continue;
+    if (isoLocked(iso)) { locked++; continue; }
     const staffCode = String(row[cCode] || '').trim();
     const ro = (typeof EMP_DB !== 'undefined') ? EMP_DB[staffCode] : null;
     if (ro && ro.status === 'excl') { exclSkipped.add(staffCode); continue; }   // NV đã đánh dấu "không tính OT"
@@ -1824,13 +1835,13 @@ function tryParseLongFormat(ws) {
     }
   }
   const newEmployees = Object.values(newEmp).sort((a, b) => a.code.localeCompare(b.code));
-  if (!months.size && !newEmployees.length) return false;
+  if (!months.size && !newEmployees.length && !locked) return false;
   months.forEach(mk => {
     if (!DB[mk].snapshots) DB[mk].snapshots = [];
     const mx = monthMaxIso[mk];
     if (mx && !DB[mk].snapshots.includes(mx)) { DB[mk].snapshots.push(mx); DB[mk].snapshots.sort(); }
   });
-  return { ok: true, cnt, months, lateMonths, skippedDepts: [...skipped], hanoiSkipped: hanoiSkipped.size, exclSkipped: exclSkipped.size, newEmployees };
+  return { ok: true, cnt, months, lateMonths, skippedDepts: [...skipped], hanoiSkipped: hanoiSkipped.size, exclSkipped: exclSkipped.size, newEmployees, fileMinIso, fileMaxIso, locked };
 }
 
 // Process one file's binary content → returns {fileName, ok, cnt, months, lateMonths, error}
@@ -1919,12 +1930,17 @@ function runUpload(bins, review) {
     `${totalCnt} dòng/ngày có OT`,
     `${mArr.length} tháng: ${mArr.map(fmtMK).join(', ')}`
   ];
+  // khoảng ngày thật trong file — để nhận ra ngay khi xuất nhầm kỳ (vd tên file 16/12 nhưng bên trong là 16/11–15/12)
+  const rng = okResults.filter(r => r.fileMinIso).map(r => `${okResults.length > 1 ? r.fileName + ': ' : ''}${fmtIsoVN(r.fileMinIso)} → ${fmtIsoVN(r.fileMaxIso)}`);
+  if (rng.length) summaryParts.splice(1, 0, 'Ngày trong file: ' + rng.join(', '));
+  const lk = okResults.reduce((a, r) => a + (r.locked || 0), 0);
+  if (lk) summaryParts.push(`Bỏ qua ${lk} dòng trước ${lockedFromLabel()} (năm cũ đã khoá, chỉ xem)`);
   const hn = okResults.reduce((a, r) => a + (r.hanoiSkipped || 0), 0);
   if (hn) summaryParts.push(window.SITE_HN ? `Đã bỏ ${hn} NV HCM (chỉ lấy NV Hà Nội)` : `Đã bỏ ${hn} NV Hà Nội (chỉ lấy NV HCM)`);
   if (allLateMonths.size) summaryParts.push('Đã tự động cập nhật dữ liệu Đi trễ');
   if (failResults.length) summaryParts.push(`Lỗi: ${failResults.map(r=>r.fileName).join(', ')}`);
   document.getElementById('upLog').textContent = summaryParts.join(' · ');
-  toast(failResults.length ? `Upload xong, ${failResults.length} file lỗi` : mArr.length ? 'Upload thành công!' : 'Chưa có dữ liệu OT nào được thêm — NV trong file chưa có trong danh sách nhân viên.');
+  toast(failResults.length ? `Upload xong, ${failResults.length} file lỗi` : mArr.length ? 'Upload thành công!' : lk ? `Không thêm gì — file chỉ có ngày trước ${lockedFromLabel()} (năm cũ đã khoá).` : 'Chưa có dữ liệu OT nào được thêm — NV trong file chưa có trong danh sách nhân viên.');
   if (mArr.length) offerPublish(`${totalCnt} dòng OT (${mArr.length} tháng)`, false);
   if (review && typeof rosterReviewNew === 'function') {
     const nm = {}; okResults.forEach(r => (r.newEmployees || []).forEach(e => { if (!nm[e.code]) nm[e.code] = e; else nm[e.code].days += e.days; }));
@@ -1992,6 +2008,7 @@ function loadDemo() {
 }
 
 function deleteMonth(mk) {
+  if (mkLocked(mk)) { toast('🔒 Năm cũ đã khoá — chỉ xem, không xoá được.'); return; }
   if (!requireAdmin('xoá dữ liệu tháng')) return;
   if (!confirm(`Xóa dữ liệu ${fmtMK(mk)}?`)) return;
   delete DB[mk];
@@ -2004,8 +2021,8 @@ function deleteMonth(mk) {
 
 function clearAll() {
   if (!requireAdmin('xoá toàn bộ dữ liệu OT')) return;
-  if (!confirm('Xóa TOÀN BỘ dữ liệu OT? Không thể khôi phục!')) return;
-  DB = {}; activeMK = null;
+  if (!confirm('Xóa toàn bộ dữ liệu OT của năm đang mở (các năm đã khoá được giữ lại)? Không thể khôi phục!')) return;
+  Object.keys(DB).forEach(k => { if (!mkLocked(k)) delete DB[k]; }); activeMK = null; VIEW_YEAR = '';
   saveDB(); rebuildUI(); renderSavedMonths(); renderWlbSummary();
   document.getElementById('upLog').textContent = 'Đã xóa toàn bộ dữ liệu. / All data cleared.';
   toast('Đã xóa toàn bộ dữ liệu OT');
@@ -7098,6 +7115,7 @@ function updateLateSelects() {
 }
 function setActiveLateMK(mk) { activeLateMK = mk; renderLate(); }
 function deleteLateMonth(mk) {
+  if (mkLocked(mk)) { toast('🔒 Năm cũ đã khoá — chỉ xem, không xoá được.'); return; }
   if (!requireAdmin('xoá dữ liệu đi trễ')) return;
   if (!mk || !confirm(`Xóa dữ liệu đi trễ tháng ${fmtMK(mk)}?`)) return;
   delete LATE_DB[mk];
