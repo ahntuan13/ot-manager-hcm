@@ -127,6 +127,32 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
   ok('HN: hnProjEntries chỉ gom NV có dự án (bỏ phòng khác)', HNP === '' || HNP === 'TMV', HNP);
   ok('HN: quy đổi dữ liệu đã lưu (NV + danh sách phòng)', HNT.mig === 'H-EC,H-ACC|H-EC,H-ACC', HNT.mig);
 
+  // 3d. upload kỳ sang năm mới: mọi trang phải nhảy sang kỳ vừa upload, không giữ kỳ / năm cũ
+  const UP = await p.evaluate(() => {
+    const keep = { D: DB, L: LATE_DB, E: EMP_DB, a: activeMK };
+    DB = {}; LATE_DB = {}; EMP_DB = { S1: { code: 'S1', name: 'NV Mot', dept: 'S-ED', status: 'ot' } };
+    const up = (from, to, code) => {
+      const rows = [['Mã nhân viên', 'Họ và tên', 'Ngày làm việc', 'Giờ vào', 'Giờ ra']];
+      for (const d = new Date(from + 'T00:00:00'); isoDate(d) <= to; d.setDate(d.getDate() + 1)) rows.push([code, 'NV Mot', isoDate(d).split('-').reverse().join('/'), '08:00', '20:00']);
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'S');
+      runUpload([{ name: 'x.xlsx', bin: XLSX.write(wb, { type: 'binary', bookType: 'xlsx' }) }], false);
+    };
+    const val = id => document.getElementById(id).value;
+    const see = () => {
+      ['dash', 'dept', 'employees', 'compare', 'action', 'wlb'].forEach(goPage); setCmpTab('year'); setCmpTab('month');
+      setDashTab('year'); const y = val('pvSel_dash'); setDashTab('week'); renderManpower();
+      return [val('monthDashSel'), val('deptMonthSel'), val('empMonthSel'), val('cmpMonthSel'), val('actionPlanMonthSel'), val('mpPeriod'), PERIOD_YEAR_SEL, y].join();
+    };
+    const r = {};
+    up('2026-11-16', '2026-12-15', 'S1'); r.old = see();
+    up('2026-12-16', '2027-01-15', 'S1'); r.now = see();
+    up('2027-01-16', '2027-01-20', 'LA1'); r.none = Object.keys(DB).join() + '|' + /Chưa có dữ liệu OT/.test(document.getElementById('toast').textContent);
+    DB = keep.D; LATE_DB = keep.L; EMP_DB = keep.E; activeMK = keep.a; return r;
+  });
+  ok('upload T12/2026: các trang ở kỳ 2026-12', UP.old === '2026-12,2026-12,2026-12,2026-12,2026-12,M:2026-12,2026,2026', UP.old);
+  ok('upload T1/2027: các trang nhảy sang 2027-01', UP.now === '2027-01,2027-01,2027-01,2027-01,2027-01,M:2027-01,2027,2027', UP.now);
+  ok('upload toàn NV lạ: không báo "thành công"', UP.none === '2026-12,2027-01|true', UP.none);
+
   // 4. dữ liệu thật
   let audit = null;
   if (BACKUP && fs.existsSync(BACKUP)) {

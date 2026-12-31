@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.179';
+const APP_VERSION = '2026.180';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -1821,6 +1821,13 @@ async function handleFile(inp) {
   inp.value = '';
   runUpload(bins, true);
 }
+// Các trang nhớ kỳ đang chọn → sau khi upload phải bỏ lựa chọn cũ, nếu không kỳ vừa upload (vd sang năm 2027) không hiện ra.
+function showUploadedPeriod() {
+  empMK = activeMK; empPeriod = null; deptPeriodIdx = null;
+  PERIOD_YEAR_SEL = activeMK.slice(0, 4);
+  PV.sel = { dash: '', dept: '', emp: '' };
+  ['deptMonthSel', 'cmpMonthSel', 'actionPlanMonthSel', 'mpPeriod', 'wlbMonthSel', 'wlbQtrSel'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+}
 // Xử lý các file đã đọc. review=true: nếu có NV HCM mới (file không có cột Phòng ban) → hỏi phòng ban rồi đọc lại.
 function runUpload(bins, review) {
   const files = bins;
@@ -1849,6 +1856,7 @@ function runUpload(bins, review) {
   if (mArr.length) {
     activeMK = mArr[mArr.length-1];
     activePeriod = (DB[activeMK].snapshots||[]).length - 1;
+    showUploadedPeriod();
   }
   saveDB(false); rebuildUI();
   // WLB dùng dữ liệu OT để tính → cập nhật luôn khi upload OT mới
@@ -1871,7 +1879,7 @@ function runUpload(bins, review) {
   if (allLateMonths.size) summaryParts.push('Đã tự động cập nhật dữ liệu Đi trễ');
   if (failResults.length) summaryParts.push(`Lỗi: ${failResults.map(r=>r.fileName).join(', ')}`);
   document.getElementById('upLog').textContent = summaryParts.join(' · ');
-  toast(failResults.length ? `Upload xong, ${failResults.length} file lỗi` : 'Upload thành công!');
+  toast(failResults.length ? `Upload xong, ${failResults.length} file lỗi` : mArr.length ? 'Upload thành công!' : 'Chưa có dữ liệu OT nào được thêm — NV trong file chưa có trong danh sách nhân viên.');
   if (mArr.length) offerPublish(`${totalCnt} dòng OT (${mArr.length} tháng)`, false);
   if (review && typeof rosterReviewNew === 'function') {
     const nm = {}; okResults.forEach(r => (r.newEmployees || []).forEach(e => { if (!nm[e.code]) nm[e.code] = e; else nm[e.code].days += e.days; }));
