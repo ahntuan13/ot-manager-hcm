@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.182';
+const APP_VERSION = '2026.183';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -1387,6 +1387,7 @@ const VN_HOLIDAYS = new Set([
   '2026-05-02', // Sat (*)
   '2026-09-01', // Tue — Quốc khánh (Independence Day)
   '2026-09-02', // Wed — Quốc khánh (Independence Day, 2 ngày theo Luật LĐ 2019)
+  '2026-11-24', // Tue — Ngày Văn hoá Việt Nam
   // 2027 — theo lịch nghỉ lễ/Tết công ty ban hành; (*) = ngày nghỉ riêng của công ty
   '2027-01-01', // Fri — Tết Dương lịch
   '2027-01-02', // Sat — Nghỉ Tết Dương lịch (*)
