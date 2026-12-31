@@ -42,7 +42,7 @@ function pvOptions(mode, keys) {
   return qs.map(q => [q, fmtQK(q)]);
 }
 function pvRender(k) {
-  const mode = pvTab(k), box = pvEnter(k), keys = Object.keys(DB).sort();
+  const mode = pvTab(k), box = pvEnter(k), keys = yearKeys(DB);
   if (!keys.length) { box.innerHTML = '<div class="card" style="padding:20px;color:var(--text2)">Chưa có dữ liệu. Vào tab Upload để bắt đầu.</div>'; return; }
   const opts = pvOptions(mode, keys);
   if (!opts.some(o => o[0] === PV.sel[k])) PV.sel[k] = opts.length ? opts[opts.length - 1][0] : '';

@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.180';
+const APP_VERSION = '2026.181';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -1243,6 +1243,27 @@ function goSub(p) {
 // ============================================================
 //  DATA HELPERS
 // ============================================================
+// ── NĂM ĐANG XEM (ô "Năm" trên thanh menu, dùng chung cho HCM và HN): mọi ô chọn kỳ và biểu đồ chỉ hiện các kỳ của năm này.
+let VIEW_YEAR = '';   // '' = năm mới nhất có dữ liệu
+const dataYears = () => [...new Set(Object.keys(DB).map(k => k.slice(0, 4)))].sort();
+function viewYear() { const ys = dataYears(); return ys.includes(VIEW_YEAR) ? VIEW_YEAR : ys[ys.length - 1] || ''; }
+function yearKeys(m) { const y = viewYear(); return Object.keys(m).filter(k => k.startsWith(y)).sort(); }
+function renderYearSel() {
+  const el = document.getElementById('yearSel'); if (!el) return;
+  const has = dataYears(), cur = viewYear();
+  const ys = [...new Set([...has, companyMonthInfo(new Date()).monthKey.slice(0, 4)])].sort();   // năm của kỳ công hiện tại luôn có sẵn, kể cả chưa upload
+  el.innerHTML = ys.map(y => `<option value="${y}"${has.includes(y) ? '' : ' disabled'}${y === cur ? ' selected' : ''}>${y}${has.includes(y) ? '' : ' (chưa có dữ liệu)'}</option>`).join('');
+}
+function setViewYear(y) {
+  VIEW_YEAR = y;
+  activeMK = yearKeys(DB).pop() || null; activePeriod = null;
+  activeLateMK = null; activeLateWeekMK = null; activeLateWeekIdx = null;
+  showUploadedPeriod();
+  rebuildUI(); rebuildLateUI();
+  const pg = document.querySelector('.pg.show'), id = pg && pg.id.slice(3);
+  if (['dept', 'compare', 'late', 'wlb', 'action', 'manpower'].includes(id)) goPage(id);
+}
+
 function getAllDepts() {
   const s = new Set();
   Object.values(DB).forEach(m => Object.keys(m.depts || {}).forEach(d => s.add(d)));
@@ -1312,6 +1333,7 @@ function getTotals(mk, deptFilter = '__all__', pIdx = null) {
 }
 
 function updateSelects() {
+  renderYearSel();
   const depts = getAllDepts();
   const opts = '<option value="__all__">Tất cả phòng ban / All depts</option>' +
     depts.map(d => `<option value="${d}">${d}</option>`).join('');
@@ -1319,7 +1341,7 @@ function updateSelects() {
   document.getElementById('deptSel').innerHTML = opts;
   const empDF = document.getElementById('empDeptFilter');
   if (empDF) empDF.innerHTML = opts;
-  const keys = Object.keys(DB).sort();
+  const keys = yearKeys(DB);
   const mOpts = keys.map(mk => `<option value="${mk}" title="${fmtCompanyMK(mk)}">${fmtMK(mk)}</option>`).join('');
   const dms = document.getElementById('deptMonthSel'), dPrev = dms.value;
   dms.innerHTML = mOpts || '<option>Chưa có dữ liệu</option>';
@@ -1821,8 +1843,9 @@ async function handleFile(inp) {
   inp.value = '';
   runUpload(bins, true);
 }
-// Các trang nhớ kỳ đang chọn → sau khi upload phải bỏ lựa chọn cũ, nếu không kỳ vừa upload (vd sang năm 2027) không hiện ra.
+// Các trang nhớ kỳ đang chọn → sau khi upload / đổi năm phải bỏ lựa chọn cũ, nếu không kỳ vừa upload (vd sang năm 2027) không hiện ra.
 function showUploadedPeriod() {
+  if (!activeMK) return;
   empMK = activeMK; empPeriod = null; deptPeriodIdx = null;
   PERIOD_YEAR_SEL = activeMK.slice(0, 4);
   PV.sel = { dash: '', dept: '', emp: '' };
@@ -1856,6 +1879,7 @@ function runUpload(bins, review) {
   if (mArr.length) {
     activeMK = mArr[mArr.length-1];
     activePeriod = (DB[activeMK].snapshots||[]).length - 1;
+    VIEW_YEAR = activeMK.slice(0, 4);
     showUploadedPeriod();
   }
   saveDB(false); rebuildUI();
@@ -1972,10 +1996,10 @@ function rebuildUI() { try { if (typeof rosterAfterData === 'function') rosterAf
 //  DASHBOARD
 // ============================================================
 function renderMonthChips() {
-  const keys = Object.keys(DB).sort();
+  const keys = yearKeys(DB);
   const el = document.getElementById('monthDashSel');
   if (!keys.length) { el.innerHTML = '<option>Chưa có dữ liệu</option>'; return; }
-  if (!activeMK || !DB[activeMK]) activeMK = keys[keys.length-1];
+  if (!activeMK || !keys.includes(activeMK)) activeMK = keys[keys.length-1];
   el.innerHTML = keys.map(mk =>
     `<option value="${mk}" title="${fmtCompanyMK(mk)}" ${mk===activeMK?'selected':''}>${fmtMK(mk)}</option>`
   ).join('');
@@ -2644,11 +2668,11 @@ function setEmpTab(tab) {
 function setEmpPeriod(i) { empPeriod = i; renderEmployeeList(); }
 
 function renderEmployeeMonthSel() {
-  const keys = Object.keys(DB).sort();
+  const keys = yearKeys(DB);
   const el = document.getElementById('empMonthSel');
   if (!el) return;
   if (!keys.length) { el.innerHTML = '<option>Chưa có dữ liệu</option>'; return; }
-  if (!empMK || !DB[empMK]) empMK = (activeMK && DB[activeMK]) ? activeMK : keys[keys.length-1];
+  if (!keys.includes(empMK)) empMK = keys.includes(activeMK) ? activeMK : keys[keys.length-1];
   el.innerHTML = keys.map(mk =>
     `<option value="${mk}" title="${fmtCompanyMK(mk)}" ${mk===empMK?'selected':''}>${fmtMK(mk)}</option>`
   ).join('');
@@ -2935,7 +2959,7 @@ function renderDept() {
 //  SO SÁNH
 // ============================================================
 function renderCompare() {
-  const keys = Object.keys(DB).sort();
+  const keys = yearKeys(DB);
   if (!keys.length) {
     ['cCmpTrend','cCmpDept','cRisk','cPeriodTrend','cPeriodDept'].forEach(killChart);
     const sel = document.getElementById('cmpMonthSel');
@@ -2958,7 +2982,7 @@ function renderCompare() {
 
 // ── Weekly compare: OT per individual week window (incremental, not cumulative) ──
 function renderCompareWeek() {
-  const keys = Object.keys(DB).sort();
+  const keys = yearKeys(DB);
   if (!keys.length) return;
   const allDepts = getAllDepts();
 
@@ -3125,7 +3149,7 @@ function renderCompareWeek() {
 
 // ── Monthly compare: existing month-over-month charts ──
 function renderCompareMonth() {
-  const keys = Object.keys(DB).sort();
+  const keys = yearKeys(DB);
   if (!keys.length) return;
   const allDepts = getAllDepts();
   const totalByMk = keys.map(mk => {
@@ -3319,7 +3343,7 @@ function periodRelabel(id, year) {   // đổi chữ Quý→Năm trong khung dù
   }
 }
 let PERIOD_YEAR_SEL = '';
-function periodYears() { return [...new Set(Object.keys(DB).map(m => m.slice(0, 4)))].sort(); }
+function periodYears() { return [...new Set(yearKeys(DB).map(m => m.slice(0, 4)))]; }
 function periodKeys(keys) {   // các kỳ để vẽ: Quý → mỗi quý có dữ liệu; Năm → đủ 12 tháng T1–T12 của năm đã chọn
   if (PERIOD_YEAR) return Array.from({ length: 12 }, (_, i) => `${PERIOD_YEAR_SEL}-${String(i + 1).padStart(2, '0')}`);
   return [...new Set(keys.map(quarterKeyOf))].sort();
@@ -3365,7 +3389,7 @@ function monthsInQuarterKey(qk) {
   return [start, start + 1, start + 2].map(m => `${y}-${String(m).padStart(2, '0')}`);
 }
 function renderCompareQuarter() {
-  const keys = Object.keys(DB).sort();
+  const keys = yearKeys(DB);
   if (!keys.length) { ['cQtrTrend','cQtrDept','cQtrRisk'].forEach(killChart); return; }
   const allDepts = getAllDepts();
   const qKeys = periodKeys(keys);
@@ -5218,7 +5242,7 @@ function clearEmpProjectFilter() {
 
 function renderActionPlan() {
   const sel = document.getElementById('actionPlanMonthSel');
-  const allMk = Object.keys(DB).sort();
+  const allMk = yearKeys(DB);
   if (sel) {
     const prev = sel.value;
     sel.innerHTML = allMk.map(mk => `<option value="${mk}">${fmtMK(mk)}</option>`).join('') || '<option value="">— Chưa có dữ liệu OT —</option>';
@@ -6074,8 +6098,10 @@ function wlbXlsTotalOff(monthNum, dept) {
 // Danh sách tháng hiển thị ở trang WLB: nếu đã upload Excel WLB thì CHỈ các tháng có trong file
 // (tháng chưa có data như 10-11-12 không hiện); chưa có Excel thì dùng dữ liệu OT/Off cũ.
 function wlbAllMks() {
-  if (Object.keys(WLB_XLS.employees||{}).length && wlbXlsMks().length) return wlbXlsMks().sort();
-  return [...new Set([...Object.keys(OFF_DB),...Object.keys(DB)])].sort();
+  const y = viewYear();
+  // file Excel WLB chỉ có 1 năm: đang xem năm khác → dùng dữ liệu OT/Off của năm đó
+  if (Object.keys(WLB_XLS.employees||{}).length && wlbXlsMks().length && (String(WLB_XLS.year) === y || !dataYears().includes(String(WLB_XLS.year)))) return wlbXlsMks().sort();
+  return [...new Set([...yearKeys(OFF_DB),...yearKeys(DB)])].sort();
 }
 function wlbXlsMks() {
   return wlbXlsMonthsWithData().map(m => `${WLB_XLS.year}-${String(m).padStart(2,'0')}`);
@@ -6976,7 +7002,7 @@ function setLateWeekIdx(idx) { activeLateWeekIdx = idx; renderLateWeek(); }
 
 // Tab "Theo tuần" — Đi trễ CHỈ riêng tuần đang chọn (không cộng dồn từ ngày 16), giống kiểu W1-W4 bên OT.
 function renderLateWeek() {
-  const keys = Object.keys(LATE_DB).sort();
+  const keys = yearKeys(LATE_DB);
   const sel = document.getElementById('lateWeekMonthSel');
   if (sel) {
     const prevMk = sel.value;
@@ -7035,7 +7061,7 @@ function rebuildLateUI() {
 }
 
 function updateLateSelects() {
-  const keys = Object.keys(LATE_DB).sort();
+  const keys = yearKeys(LATE_DB);
   const sel = document.getElementById('lateDeptFilter');
   sel.innerHTML = '<option value="__all__">Tất cả phòng ban / All depts</option>' +
     LATE_DEPT_LIST.map(d=>`<option value="${d}">${d}</option>`).join('');
@@ -7043,8 +7069,8 @@ function updateLateSelects() {
   if (wSel) wSel.innerHTML = '<option value="__all__">Tất cả phòng ban / All depts</option>' +
     LATE_DEPT_LIST.map(d=>`<option value="${d}">${d}</option>`).join('');
   const mSel = document.getElementById('lateMonthSel');
-  if (!keys.length) { mSel.innerHTML = '<option>Chưa có dữ liệu</option>'; return; }
-  if (!activeLateMK || !LATE_DB[activeLateMK]) activeLateMK = keys[keys.length-1];
+  if (!keys.length) { activeLateMK = null; mSel.innerHTML = '<option>Chưa có dữ liệu</option>'; return; }
+  if (!activeLateMK || !keys.includes(activeLateMK)) activeLateMK = keys[keys.length-1];
   mSel.innerHTML = keys.map(mk =>
     `<option value="${mk}" title="${fmtCompanyMK(mk)}" ${mk===activeLateMK?'selected':''}>${fmtMK(mk)}</option>`
   ).join('');
@@ -7179,7 +7205,7 @@ function renderLate() {
 
   // ── Chart 4: Xu hướng tổng phút đi trễ theo tháng — từng phòng ban ──
   killLateChart('cLateTrend');
-  const mKeys = Object.keys(LATE_DB).sort();
+  const mKeys = yearKeys(LATE_DB);
   document.getElementById('lateTrendLeg').innerHTML =
     LATE_DEPT_LIST.map((d,i)=>`<span><span class="ldot" style="background:${DEPT_COLORS[i%DEPT_COLORS.length]}"></span>${d}</span>`).join('');
   CHL['cLateTrend'] = new Chart(document.getElementById('cLateTrend'), {
@@ -7208,7 +7234,7 @@ function renderLate() {
 
 // ── Theo Quý: tổng hợp Đi trễ theo quý × phòng ban, 2 mốc ──
 function renderLateQuarter() {
-  const keys = Object.keys(LATE_DB).sort();
+  const keys = yearKeys(LATE_DB);
   if (!keys.length) {
     ['cLateQtrCount','cLateQtrMin','cLateQtrRisk'].forEach(killLateChart);
     document.getElementById('lateQtrTBody').innerHTML =

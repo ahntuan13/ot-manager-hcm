@@ -143,14 +143,30 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
       setDashTab('year'); const y = val('pvSel_dash'); setDashTab('week'); renderManpower();
       return [val('monthDashSel'), val('deptMonthSel'), val('empMonthSel'), val('cmpMonthSel'), val('actionPlanMonthSel'), val('mpPeriod'), PERIOD_YEAR_SEL, y].join();
     };
-    const r = {};
+    const r = {}, opts = id => [...document.getElementById(id).options].map(o => o.value).join('+');
     up('2026-11-16', '2026-12-15', 'S1'); r.old = see();
     up('2026-12-16', '2027-01-15', 'S1'); r.now = see();
+    // ô Năm: 2026 ⇄ 2027
+    const years = () => [...document.getElementById('yearSel').options].filter(o => !o.disabled).map(o => o.value).join('+');
+    const lists = () => ['monthDashSel', 'deptMonthSel', 'empMonthSel', 'cmpMonthSel', 'actionPlanMonthSel'].map(opts).join() + '|' + odKeys() + '|' + yearKeys(LATE_DB);
+    r.years = years();
+    setViewYear('2026'); r.y26 = see() + '|' + lists(); r.late26 = activeLateMK;
+    setViewYear('2027'); r.y27 = see() + '|' + lists(); r.late27 = activeLateMK;
+    // Hà Nội dùng chung ô Năm
+    const site = window.SITE_HN; window.SITE_HN = true; DB = {}; LATE_DB = {};
+    up('2026-11-16', '2026-12-15', 'H1'); up('2026-12-16', '2027-01-15', 'H1');
+    r.hn = years() + '|' + val('monthDashSel'); setViewYear('2026'); r.hn += '|' + val('monthDashSel') + '|' + val('deptMonthSel'); setViewYear('2027'); r.hn += '|' + val('monthDashSel');
+    window.SITE_HN = site; DB = {}; LATE_DB = {}; up('2026-11-16', '2026-12-15', 'S1'); up('2026-12-16', '2027-01-15', 'S1');
     up('2027-01-16', '2027-01-20', 'LA1'); r.none = Object.keys(DB).join() + '|' + /Chưa có dữ liệu OT/.test(document.getElementById('toast').textContent);
     DB = keep.D; LATE_DB = keep.L; EMP_DB = keep.E; activeMK = keep.a; return r;
   });
   ok('upload T12/2026: các trang ở kỳ 2026-12', UP.old === '2026-12,2026-12,2026-12,2026-12,2026-12,M:2026-12,2026,2026', UP.old);
   ok('upload T1/2027: các trang nhảy sang 2027-01', UP.now === '2027-01,2027-01,2027-01,2027-01,2027-01,M:2027-01,2027,2027', UP.now);
+  const all5 = m => Array(5).fill(m).join() + '|' + m + '|' + m;
+  ok('ô Năm có 2026 và 2027', UP.years === '2026+2027', UP.years);
+  ok('chọn 2026: mọi trang chỉ có kỳ 2026', UP.y26 === UP.old + '|' + all5('2026-12') && UP.late26 === '2026-12', UP.y26 + ' late=' + UP.late26);
+  ok('chọn 2027: mọi trang chỉ có kỳ 2027', UP.y27 === UP.now + '|' + all5('2027-01') && UP.late27 === '2027-01', UP.y27 + ' late=' + UP.late27);
+  ok('HN: ô Năm đổi 2026 ⇄ 2027', UP.hn === '2026+2027|2027-01|2026-12|2026-12|2027-01', UP.hn);
   ok('upload toàn NV lạ: không báo "thành công"', UP.none === '2026-12,2027-01|true', UP.none);
 
   // 4. dữ liệu thật

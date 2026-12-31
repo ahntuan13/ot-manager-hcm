@@ -55,7 +55,7 @@ function odSundaysOfCycle(mk) {
   return res;
 }
 
-function odKeys() { return Object.keys(DB).sort(); }
+function odKeys() { return yearKeys(DB); }
 function odSetMode(m) { OD_MODE = m; renderOffDay(); }
 function odSetMK(v) { OD_MK = v; renderOffDay(); }
 function odSetQ(v) { OD_Q = v; renderOffDay(); }
@@ -118,7 +118,7 @@ function renderOffDay() {
         s1.push(a); s2.push(b);
       });
     } else {
-      const upto = keys.filter(k => k <= OD_MK).slice(-6);
+      const upto = Object.keys(DB).sort().filter(k => k <= OD_MK).slice(-6);
       labels = upto.map(mk => fmtMK(mk));
       upto.forEach(mk => { const x = odStats(mk); const w = x.filter(r => r.maxRun >= OD_WARN).length; s2.push(w); s1.push(x.length - w); });
     }
