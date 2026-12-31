@@ -32,7 +32,7 @@ function mpPlanFor(proj, mk) {
   return ks.length ? o[ks[ks.length - 1]].n : null;
 }
 function mpPeriodList() {
-  const mks = Object.keys(DB).sort();
+  const mks = yearKeys(DB);
   const opts = [];
   const years = [...new Set(mks.map(m => m.slice(0, 4)))];
   [...mks].reverse().forEach(m => opts.push({ v: 'M:' + m, l: 'Tháng ' + fmtMK(m) }));
@@ -133,7 +133,7 @@ function renderManpower() {
     mvShow.map(r => `<tr><td>${fmtMK(r.mk)}</td><td>${r.head}</td><td>${r.inn}</td><td>${r.res}</td><td>${r.out}</td><td>${r.between}</td></tr>`).join('') + '</tbody>';
 
   // ── 3. Heatmap
-  const allMks = Object.keys(DB).sort();
+  const allMks = yearKeys(DB);
   const years = [...new Set(allMks.map(m => m.slice(0, 4)))];
   const cols = [];
   allMks.forEach(m => cols.push({ l: 'T' + parseInt(m.slice(5), 10), mks: [m] }));

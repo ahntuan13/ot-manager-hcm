@@ -1019,6 +1019,8 @@ body.hide-aux .sb-nav .nt[data-page="manpower"],body.hide-aux .sb-nav .nt[data-p
 .tn-m i{font-style:normal;opacity:.55;font-size:11px}
 .tn-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .tn-right .icon-row{display:flex;align-items:center;gap:8px}
+.tn-year{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap}
+.tn-year select{width:auto;max-width:90px}
 .tn-ub{padding:4px 10px 4px 4px}
 .tn-av{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#ffb36b,#ff6b9a);display:flex;align-items:center;justify-content:center;font-size:15px}
 .tn-un{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2}.tn-un b{font-size:12.5px}.tn-un small{font-size:10.5px;color:var(--text3);font-weight:500}
@@ -1033,6 +1035,7 @@ body.prog-solo .topnav{display:none!important}
 .main-panel{padding:8px 28px 40px}
 .card,.dash-card,.kpi-card{border-radius:20px}
 @media(max-width:900px){.topnav{margin:8px 10px 0;gap:8px;padding:8px 10px}.tn-un{display:none}.top-header{padding:14px 14px 6px}.main-panel{padding:8px 14px 30px}}
+@media(max-width:640px){.topnav{flex-wrap:wrap}.tn-nav{order:3;flex-basis:100%}.tn-right{margin-left:auto}}
 
 /* ═══ GIAO DIỆN MÀU SẮC: thẻ số liệu gradient + thẻ biểu đồ viền màu ═══ */
 .metrics .mc{position:relative;overflow:hidden;border:0;border-radius:20px;padding:16px 18px;color:#fff;background:linear-gradient(135deg,#2D6CDF,#5B8DEF);box-shadow:0 10px 24px rgba(40,60,120,.18)}

@@ -268,6 +268,7 @@
     <div class="tn-g" data-g="rs"><button type="button" class="tn-i tn-gb" onclick="tnToggle(this)"><span class="nt-vi">Tài liệu / Resources</span><span class="tn-car">▾</span></button><div class="tn-menu"><button type="button" class="tn-m" data-tn="report" onclick="tnGo('report')">Báo cáo</button><button type="button" class="tn-m" data-tn="formula" onclick="tnGo('formula')">Công thức tính</button><button type="button" class="tn-m" data-tn="guide" onclick="tnGo('guide')">Hướng dẫn</button></div></div>
   </nav>
   <div class="tn-right">
+    <label class="tn-year" title="Năm đang xem · Year">Năm <select id="yearSel" onchange="setViewYear(this.value)" aria-label="Chọn năm"></select></label>
     <div class="icon-row">
       <button class="icon-btn" id="notifBellBtn" onclick="notifTogglePanel()" title="Thông báo · Notifications" style="position:relative">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
