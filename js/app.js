@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.183';
+const APP_VERSION = '2026.184';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -1741,10 +1741,10 @@ function tryParseLongFormat(ws) {
   const hanoiSkipped = new Set(), exclSkipped = new Set(), newEmp = {};
   const devTop = {};   // mã NV → đếm tên thiết bị (hiện trong hộp "NV mới")
   for (let r = h + 1; r < aoa.length; r++) { const row = aoa[r]; if (!row) continue; const c = String(row[cCode] || '').trim(); if (!c) continue; const d = cDevIn >= 0 ? String(row[cDevIn] || '').trim() : ''; if (d) { (devTop[c] = devTop[c] || {})[d] = ((devTop[c] || {})[d] || 0) + 1; } }
-  const hnPj = {}, devAll = {}; let fileMaxIso = '';   // mã NV → {tên thiết bị: số lần chấm} (cả check in + check out) — để gợi ý dự án theo thiết bị
+  const hnPj = {}, devAll = {}; let fileMaxIso = '', fileMinIso = '';   // mã NV → {tên thiết bị: số lần chấm} (cả check in + check out) — để gợi ý dự án theo thiết bị
   for (let r = h + 1; r < aoa.length; r++) { const row = aoa[r]; if (!row) continue; const c = String(row[cCode] || '').trim(); if (!c) continue;
     [cDevIn, cDevOut].forEach(ci => { const d = ci >= 0 ? String(row[ci] || '').replace(/\s+/g, ' ').trim() : ''; if (d) { const o = (devAll[c] = devAll[c] || {}); o[d] = (o[d] || 0) + 1; } });
-    const iso0 = toIso(row[cDate]); if (iso0 && iso0 > fileMaxIso) fileMaxIso = iso0; }
+    const iso0 = toIso(row[cDate]); if (iso0 && iso0 > fileMaxIso) fileMaxIso = iso0; if (iso0 && (!fileMinIso || iso0 < fileMinIso)) fileMinIso = iso0; }
   const keyOf = {}, codeOfKey = {}; // mã NV → khoá tên trong DB (tránh gộp nhầm 2 người trùng họ tên)
   let cnt = 0; const months = new Set(), lateMonths = new Set(), monthMaxIso = {}, skipped = new Set();
   const rosterOn = !window.SITE_HN && (typeof rosterList === 'function') && rosterList().length > 0;   // đã có danh sách NV HCM → CHỈ tính OT cho người trong danh sách
@@ -1830,7 +1830,7 @@ function tryParseLongFormat(ws) {
     const mx = monthMaxIso[mk];
     if (mx && !DB[mk].snapshots.includes(mx)) { DB[mk].snapshots.push(mx); DB[mk].snapshots.sort(); }
   });
-  return { ok: true, cnt, months, lateMonths, skippedDepts: [...skipped], hanoiSkipped: hanoiSkipped.size, exclSkipped: exclSkipped.size, newEmployees };
+  return { ok: true, cnt, months, lateMonths, skippedDepts: [...skipped], hanoiSkipped: hanoiSkipped.size, exclSkipped: exclSkipped.size, newEmployees, fileMinIso, fileMaxIso };
 }
 
 // Process one file's binary content → returns {fileName, ok, cnt, months, lateMonths, error}
@@ -1919,6 +1919,9 @@ function runUpload(bins, review) {
     `${totalCnt} dòng/ngày có OT`,
     `${mArr.length} tháng: ${mArr.map(fmtMK).join(', ')}`
   ];
+  // khoảng ngày thật trong file — để nhận ra ngay khi xuất nhầm kỳ (vd tên file 16/12 nhưng bên trong là 16/11–15/12)
+  const rng = okResults.filter(r => r.fileMinIso).map(r => `${okResults.length > 1 ? r.fileName + ': ' : ''}${fmtIsoVN(r.fileMinIso)} → ${fmtIsoVN(r.fileMaxIso)}`);
+  if (rng.length) summaryParts.splice(1, 0, 'Ngày trong file: ' + rng.join(', '));
   const hn = okResults.reduce((a, r) => a + (r.hanoiSkipped || 0), 0);
   if (hn) summaryParts.push(window.SITE_HN ? `Đã bỏ ${hn} NV HCM (chỉ lấy NV Hà Nội)` : `Đã bỏ ${hn} NV Hà Nội (chỉ lấy NV HCM)`);
   if (allLateMonths.size) summaryParts.push('Đã tự động cập nhật dữ liệu Đi trễ');

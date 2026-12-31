@@ -167,7 +167,8 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
     r.defHN = other();
     window.SITE_HN = site; DB = {}; LATE_DB = {}; up('2026-11-16', '2026-12-15', 'S1'); up('2026-12-16', '2027-01-15', 'S1');
     r.defHCM = other();
-    up('2027-01-16', '2027-01-20', 'LA1'); r.none = Object.keys(DB).join() + '|' + /Chưa có dữ liệu OT/.test(document.getElementById('toast').textContent);
+    up('2027-01-16', '2027-01-20', 'LA1'); r.rng = /Ngày trong file: 16\/01\/2027 → 20\/01\/2027/.test(document.getElementById('upLog').textContent);
+    r.none = Object.keys(DB).join() + '|' + /Chưa có dữ liệu OT/.test(document.getElementById('toast').textContent);
     DB = keep.D; LATE_DB = keep.L; EMP_DB = keep.E; activeMK = keep.a; return r;
   });
   ok('upload T12/2026: các trang ở kỳ 2026-12', UP.old === '2026-12,2026-12,2026-12,2026-12,2026-12,M:2026-12,2026,2026', UP.old);
@@ -180,6 +181,7 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
   ok('HCM: có January 2027 thì ai mở app cũng mặc định 2027', UP.defHCM === UP.old + '|' + UP.now + '|2027', UP.defHCM);
   // (HN không có trang Action Plan → ô kỳ của trang đó trống)
   ok('HN: có January 2027 thì ai mở app cũng mặc định 2027', UP.defHN === '2026-12,2026-12,2026-12,2026-12,,M:2026-12,2026,2026|2027-01,2027-01,2027-01,2027-01,,M:2027-01,2027,2027|2027', UP.defHN);
+  ok('thông báo upload ghi khoảng ngày trong file', UP.rng === true, UP.rng);
   ok('upload toàn NV lạ: không báo "thành công"', UP.none === '2026-12,2027-01|true', UP.none);
 
   // 4. dữ liệu thật
