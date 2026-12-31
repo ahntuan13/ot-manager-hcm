@@ -27,6 +27,7 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
     r.worked_noout = w('08:00', null).worked;            // thiếu giờ ra → 0
     r.night_23 = near(w('08:00', '23:00').night, 1);
     r.quota = [getDayQuota('2026-11-02'), getDayQuota('2026-11-07'), getDayQuota('2026-11-08'), getDayQuota('2026-01-01')];   // T2, T7, CN, lễ
+    r.hol27 = [[...VN_HOLIDAYS].filter(d => d.startsWith('2027')).length, getDayQuota('2027-01-01'), getDayQuota('2027-02-10'), getDayQuota('2027-02-11'), dayOtH(computeDayWorked('08:00', '20:00', '2027-01-01').worked, getDayQuota('2027-01-01'))];
     r.dayOt = [dayOtH(9.5, 8), dayOtH(7, 8), dayOtH(4, 0)];
     r.mk = ['2026-09-15', '2026-09-16', '2026-12-15', '2026-12-16', '2026-01-15'].map(s => companyMonthKeyOf(new Date(s + 'T00:00:00')));
     r.cycleStart = isoDate(cycleStartOf('2026-10'));
@@ -56,6 +57,7 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
   ok('thiếu giờ ra → 0h', T.worked_noout === 0);
   ok('OT sau 22h tính đúng', T.night_23);
   ok('quota T2=8 · T7=4 · CN=0 · lễ=0', JSON.stringify(T.quota) === '[8,4,0,0]', JSON.stringify(T.quota));
+  ok('lịch nghỉ 2027: 19 ngày, quota lễ = 0, làm 8–20h ngày 01/01 = 11h OT', JSON.stringify(T.hol27) === '[19,0,0,8,11]', JSON.stringify(T.hol27));
   ok('OT ngày = giờ làm − quota (không âm)', JSON.stringify(T.dayOt) === '[1.5,0,4]', JSON.stringify(T.dayOt));
   ok('khoá kỳ công: 15→cùng tháng, 16→tháng sau', JSON.stringify(T.mk) === '["2026-09","2026-10","2026-12","2027-01","2026-01"]', JSON.stringify(T.mk));
   ok('kỳ 2026-10 bắt đầu 16/09', T.cycleStart === '2026-09-16', T.cycleStart);
