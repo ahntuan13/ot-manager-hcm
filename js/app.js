@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.181';
+const APP_VERSION = '2026.182';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -1365,7 +1365,7 @@ function timeToMinutes(val) {
   return parseInt(m[1],10)*60 + parseInt(m[2],10);
 }
 
-// ── Danh sách ngày nghỉ lễ/Tết do công ty ban hành (theo lịch nghỉ chính thức 2026) ──
+// ── Danh sách ngày nghỉ lễ/Tết do công ty ban hành (theo lịch nghỉ chính thức 2026, 2027) ──
 // Cập nhật mỗi năm theo thông báo lịch nghỉ mới của công ty. Vào các ngày này,
 // OT được tính từ 8:00 sáng (toàn bộ thời gian làm việc được xem là OT theo quy định).
 // Lưu ý: các ngày Chủ nhật chỉ ghi chú "Weekend day" (nghỉ tuần bình thường, không phải
@@ -1387,6 +1387,26 @@ const VN_HOLIDAYS = new Set([
   '2026-05-02', // Sat (*)
   '2026-09-01', // Tue — Quốc khánh (Independence Day)
   '2026-09-02', // Wed — Quốc khánh (Independence Day, 2 ngày theo Luật LĐ 2019)
+  // 2027 — theo lịch nghỉ lễ/Tết công ty ban hành; (*) = ngày nghỉ riêng của công ty
+  '2027-01-01', // Fri — Tết Dương lịch
+  '2027-01-02', // Sat — Nghỉ Tết Dương lịch (*)
+  '2027-02-04', // Thu — 28 tháng Chạp
+  '2027-02-05', // Fri — 29 tháng Chạp
+  '2027-02-06', // Sat — Mùng 1 Tết
+  '2027-02-07', // Sun — Mùng 2 Tết
+  '2027-02-08', // Mon — Mùng 3 Tết
+  '2027-02-09', // Tue — nghỉ bù Mùng 1 (trùng Thứ 7 6/2)
+  '2027-02-10', // Wed — nghỉ bù Mùng 2 (trùng CN 7/2)
+  '2027-04-16', // Fri — Giỗ Tổ Hùng Vương
+  '2027-04-17', // Sat — Nghỉ Giỗ Tổ (*)
+  '2027-04-30', // Fri — Ngày Thống nhất
+  '2027-05-01', // Sat — Quốc tế Lao động
+  '2027-05-03', // Mon — nghỉ bù Quốc tế Lao động (trùng Thứ 7 1/5)
+  '2027-07-27', // Tue — Ngày Thương binh Liệt sĩ
+  '2027-09-02', // Thu — Quốc khánh
+  '2027-09-03', // Fri — Quốc khánh (2 ngày theo Luật LĐ 2019)
+  '2027-09-04', // Sat — Nghỉ Quốc khánh (*)
+  '2027-11-24', // Wed — Ngày Văn hoá Việt Nam
 ]);
 function isVNHoliday(iso) { return !!iso && VN_HOLIDAYS.has(iso); }
 
