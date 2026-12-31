@@ -28,6 +28,7 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
     r.night_23 = near(w('08:00', '23:00').night, 1);
     r.quota = [getDayQuota('2026-11-02'), getDayQuota('2026-11-07'), getDayQuota('2026-11-08'), getDayQuota('2026-01-01')];   // T2, T7, CN, lễ
     r.hol27 = [[...VN_HOLIDAYS].filter(d => d.startsWith('2027')).length, getDayQuota('2027-01-01'), getDayQuota('2027-02-10'), getDayQuota('2027-02-11'), dayOtH(computeDayWorked('08:00', '20:00', '2027-01-01').worked, getDayQuota('2027-01-01'))];
+    r.hol2411 = getDayQuota('2026-11-24');
     r.dayOt = [dayOtH(9.5, 8), dayOtH(7, 8), dayOtH(4, 0)];
     r.mk = ['2026-09-15', '2026-09-16', '2026-12-15', '2026-12-16', '2026-01-15'].map(s => companyMonthKeyOf(new Date(s + 'T00:00:00')));
     r.cycleStart = isoDate(cycleStartOf('2026-10'));
@@ -58,6 +59,7 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
   ok('OT sau 22h tính đúng', T.night_23);
   ok('quota T2=8 · T7=4 · CN=0 · lễ=0', JSON.stringify(T.quota) === '[8,4,0,0]', JSON.stringify(T.quota));
   ok('lịch nghỉ 2027: 19 ngày, quota lễ = 0, làm 8–20h ngày 01/01 = 11h OT', JSON.stringify(T.hol27) === '[19,0,0,8,11]', JSON.stringify(T.hol27));
+  ok('24/11/2026 là ngày nghỉ (quota 0)', T.hol2411 === 0, T.hol2411);
   ok('OT ngày = giờ làm − quota (không âm)', JSON.stringify(T.dayOt) === '[1.5,0,4]', JSON.stringify(T.dayOt));
   ok('khoá kỳ công: 15→cùng tháng, 16→tháng sau', JSON.stringify(T.mk) === '["2026-09","2026-10","2026-12","2027-01","2026-01"]', JSON.stringify(T.mk));
   ok('kỳ 2026-10 bắt đầu 16/09', T.cycleStart === '2026-09-16', T.cycleStart);
@@ -158,7 +160,13 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
     const site = window.SITE_HN; window.SITE_HN = true; DB = {}; LATE_DB = {};
     up('2026-11-16', '2026-12-15', 'H1'); up('2026-12-16', '2027-01-15', 'H1');
     r.hn = years() + '|' + val('monthDashSel'); setViewYear('2026'); r.hn += '|' + val('monthDashSel') + '|' + val('deptMonthSel'); setViewYear('2027'); r.hn += '|' + val('monthDashSel');
+    // người dùng khác mở app (dữ liệu tải từ Cloud, chưa chọn năm) → mặc định năm mới nhất; đang mở sẵn ở 2026 cũng chuyển sang
+    const other = () => { const all = DB, late = LATE_DB; VIEW_YEAR = ''; activeMK = null; activeLateMK = null; empMK = null;
+      DB = { '2026-12': all['2026-12'] }; LATE_DB = late['2026-12'] ? { '2026-12': late['2026-12'] } : {}; rebuildUI(); rebuildLateUI(); const a = see();
+      DB = all; LATE_DB = late; rebuildUI(); rebuildLateUI(); return a + '|' + see() + '|' + document.getElementById('yearSel').value; };
+    r.defHN = other();
     window.SITE_HN = site; DB = {}; LATE_DB = {}; up('2026-11-16', '2026-12-15', 'S1'); up('2026-12-16', '2027-01-15', 'S1');
+    r.defHCM = other();
     up('2027-01-16', '2027-01-20', 'LA1'); r.none = Object.keys(DB).join() + '|' + /Chưa có dữ liệu OT/.test(document.getElementById('toast').textContent);
     DB = keep.D; LATE_DB = keep.L; EMP_DB = keep.E; activeMK = keep.a; return r;
   });
@@ -169,6 +177,9 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; fails.push(
   ok('chọn 2026: mọi trang chỉ có kỳ 2026', UP.y26 === UP.old + '|' + all5('2026-12') && UP.late26 === '2026-12', UP.y26 + ' late=' + UP.late26);
   ok('chọn 2027: mọi trang chỉ có kỳ 2027', UP.y27 === UP.now + '|' + all5('2027-01') && UP.late27 === '2027-01', UP.y27 + ' late=' + UP.late27);
   ok('HN: ô Năm đổi 2026 ⇄ 2027', UP.hn === '2026+2027|2027-01|2026-12|2026-12|2027-01', UP.hn);
+  ok('HCM: có January 2027 thì ai mở app cũng mặc định 2027', UP.defHCM === UP.old + '|' + UP.now + '|2027', UP.defHCM);
+  // (HN không có trang Action Plan → ô kỳ của trang đó trống)
+  ok('HN: có January 2027 thì ai mở app cũng mặc định 2027', UP.defHN === '2026-12,2026-12,2026-12,2026-12,,M:2026-12,2026,2026|2027-01,2027-01,2027-01,2027-01,,M:2027-01,2027,2027|2027', UP.defHN);
   ok('upload toàn NV lạ: không báo "thành công"', UP.none === '2026-12,2027-01|true', UP.none);
 
   // 4. dữ liệu thật
